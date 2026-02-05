@@ -1,0 +1,24 @@
+You must always respond in Korean.
+항상 한국어로 답변해 주세요.
+
+# Tech Stack
+- Language: Rust (Edition 2021)
+- Engine: Bevy 0.18+
+- Use modern Bevy ECS patterns (SystemParam, Query filters, etc.)
+
+# Project Structure Rule
+- All source code generally goes into `avej-game/src/`.
+- `avej-game/src/main.rs` is the entry point, primarily for plugin registration.
+- Core logic goes into `avej-game/src/core/`.
+- ECS Components go into `avej-game/src/components/` and should be pure data types (structs/enums).
+- Game Systems go into `avej-game/src/systems/`.
+- Resources go into `avej-game/src/resources/`.
+- Assets are located in `avej-game/assets/`.
+- Follow the modular structure defined in `docs/02-rust-bevy-project-structure.md`.
+
+# Coding Style
+- Prefer `Result` and `Option` handling over `unwrap()` or `expect()` in core logic.
+- Use `clippy` friendly code.
+- When creating new systems, always remember to potential registration in `mod.rs` or relevant `Plugin`.
+- Use descriptive variable names.
+- Since this is a port from Delphi/Pascal, prefer Rust idiomatic approaches over direct logic translation if possible.

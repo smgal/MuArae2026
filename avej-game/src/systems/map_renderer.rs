@@ -90,6 +90,7 @@ fn spawn_player(commands: &mut Commands, map_data: &MapData) {
             ..default()
         },
         Transform::from_translation(Vec3::new(world_x, world_y, 1.0)),
+        crate::components::Inventory::default(),
     ));
     
     eprintln!("✅ 플레이어 스폰 완료: 타일 위치 ({}, {}), 월드 위치 ({}, {})", start_x, start_y, world_x, world_y);

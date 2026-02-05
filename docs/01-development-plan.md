@@ -322,8 +322,8 @@ avej-game/
 ### 체크리스트
 
 #### 4.1 이벤트 컴포넌트 정의
-- [ ] `src/components/events.rs` 생성
-- [ ] 이벤트 타입 정의
+- [x] `src/components/events.rs` 생성 (실제 구현: `src/resources/map_data.rs` 및 `event_state.rs`에 정의됨)
+- [x] 이벤트 타입 정의
   ```rust
   #[derive(Component, Clone, Copy)]
   pub enum EventType {
@@ -343,7 +343,7 @@ avej-game/
       pub position: Vec2,
   }
   ```
-- [ ] 이벤트 리소스 정의
+- [x] 이벤트 리소스 정의
 
 **참조**: 
 - `../reference/04-game-logic.md` - 이벤트 시스템
@@ -354,33 +354,33 @@ avej-game/
 - ✅ 컴파일 성공
 
 #### 4.2 이벤트 등록 시스템
-- [ ] `src/systems/event_manager.rs` 생성
-- [ ] 맵 로딩 시 이벤트 등록
+- [x] `src/systems/event_manager.rs` 생성
+- [x] 맵 로딩 시 이벤트 등록
   ```rust
   fn register_map_events_system(
       mut commands: Commands,
       map_data: Res<MapData>,
   )
   ```
-- [ ] 이벤트 엔티티 생성
-- [ ] 이벤트 위치 설정
+- [x] 이벤트 엔티티 생성
+- [x] 이벤트 위치 설정
 
 **검증 기준**: 
 - ✅ 맵 로딩 시 이벤트가 등록됨
 - ✅ 이벤트가 정확한 위치에 있음
 
 #### 4.3 On 이벤트 처리
-- [ ] 타일 진입 감지 시스템
+- [x] 타일 진입 감지 시스템
   ```rust
   fn check_on_event_system(
       player_query: Query<&Transform, With<Player>>,
       event_query: Query<(&Transform, &MapEvent), (With<MapEvent>, With<EventType::On>)>,
   )
   ```
-- [ ] 이전 타일 위치 추적
-- [ ] 타일 변경 감지
-- [ ] 이벤트 트리거 로직
-- [ ] 이벤트 플래그 체크
+- [x] 이전 타일 위치 추적
+- [x] 타일 변경 감지
+- [x] 이벤트 트리거 로직
+- [x] 이벤트 플래그 체크
 
 **참조**: 
 - `../reference/04-game-logic.md` - On 이벤트 처리
@@ -390,10 +390,10 @@ avej-game/
 - ✅ 이벤트 플래그가 정상 작동함
 
 #### 4.4 Open 이벤트 처리
-- [ ] Open 이벤트 감지 시스템
-- [ ] 문 열기/닫기 로직
-- [ ] 타일 상태 변경
-- [ ] 이벤트 플래그 업데이트
+- [x] Open 이벤트 감지 시스템
+- [x] 문 열기/닫기 로직
+- [x] 타일 상태 변경
+- [x] 이벤트 플래그 업데이트
 
 **참조**: 
 - `../reference/04-game-logic.md` - Open 이벤트
@@ -403,10 +403,10 @@ avej-game/
 - ✅ 타일 상태가 변경됨
 
 #### 4.5 Read/Search 이벤트 처리
-- [ ] Read 이벤트 처리 시스템
-- [ ] Search 이벤트 처리 시스템
-- [ ] 이벤트 플래그 관리
-- [ ] 이벤트 제거 로직 (Search)
+- [x] Read 이벤트 처리 시스템
+- [x] Search 이벤트 처리 시스템
+- [x] 이벤트 플래그 관리
+- [x] 이벤트 제거 로직 (Search)
 
 **참조**: 
 - `../reference/04-game-logic.md` - Read/Search 이벤트
@@ -416,9 +416,9 @@ avej-game/
 - ✅ Search 이벤트가 작동함
 
 #### 4.6 시간 이벤트 처리
-- [ ] 시간 이벤트 리소스 정의
-- [ ] 시간 이벤트 등록 시스템
-- [ ] 시간 이벤트 체크 시스템
+- [x] 시간 이벤트 리소스 정의
+- [x] 시간 이벤트 등록 시스템
+- [x] 시간 이벤트 체크 시스템
   ```rust
   fn check_time_event_system(
       time: Res<Time>,
@@ -541,23 +541,23 @@ avej-game/
 ### 체크리스트
 
 #### 6.1 아이템 컴포넌트 정의
-- [ ] `src/components/items.rs` 생성
-- [ ] 아이템 타입 정의
+- [x] `src/components/items.rs` 생성
+- [x] 아이템 타입 정의
   ```rust
-  #[derive(Component, Clone, Copy)]
+  #[derive(Clone, Copy, Debug, PartialEq)]
   pub struct Item {
       pub item_id: u32,
       pub aux1: u32,
       pub aux2: u32,
   }
   
-  #[derive(Component)]
+  #[derive(Component, Debug, Default)]
   pub struct Inventory {
-      pub items: Vec<InventoryItem>,
+      pub items: Vec<Item>,
   }
   ```
-- [ ] 아이템 타입 열거형
-- [ ] 아이템 데이터베이스
+- [x] 아이템 타입 열거형 (필요 시 ID 상수로 처리)
+- [x] 아이템 데이터베이스 (향후 리소스로 구현)
 
 **참조**: 
 - `../reference/06-inventory-system.md` - 인벤토리 시스템
@@ -568,17 +568,17 @@ avej-game/
 - ✅ 컴파일 성공
 
 #### 6.2 인벤토리 관리 시스템
-- [ ] `src/systems/inventory.rs` 생성
-- [ ] 아이템 추가 함수
+- [x] `src/systems/inventory.rs` 생성
+- [x] 아이템 추가 함수 (InventoryAction::AddItem 이벤트로 처리)
   ```rust
-  fn add_item_system(
-      mut inventory: ResMut<Inventory>,
-      item: Item,
-  ) -> bool
+  fn inventory_system(
+      mut events: EventReader<InventoryAction>,
+      mut query: Query<&mut Inventory, With<Player>>,
+  )
   ```
-- [ ] 아이템 제거 함수
-- [ ] 아이템 검색 함수
-- [ ] 인벤토리 정리 함수
+- [x] 아이템 제거 함수 (InventoryAction::RemoveItem 이벤트로 처리)
+- [x] 아이템 검색 함수 (Inventory::has_item 구현)
+- [x] 인벤토리 정리 함수 (InventoryAction::Clear 구현)
 
 **검증 기준**: 
 - ✅ 아이템이 추가됨
@@ -586,11 +586,11 @@ avej-game/
 - ✅ 아이템 검색이 작동함
 
 #### 6.3 인벤토리 UI
-- [ ] `src/ui/inventory.rs` 생성
-- [ ] 인벤토리 UI 생성
-- [ ] 아이템 목록 표시
-- [ ] 아이템 선택 기능
-- [ ] 아이템 이름 표시
+- [x] `src/ui/inventory.rs` 생성
+- [x] 인벤토리 UI 생성 (I 키로 토글)
+- [x] 아이템 목록 표시 (ItemRegistry 연동)
+- [x] 아이템 이름 표시 (설명 포함)
+- [ ] 아이템 선택 기능 (향후 마우스/키보드 네비게이션 추가)
 
 **참조**: 
 - `../reference/06-inventory-system.md` - 인벤토리 UI
@@ -600,12 +600,12 @@ avej-game/
 - ✅ 아이템 목록이 정상 표시됨
 
 #### 6.4 아이템 사용 시스템
-- [ ] 아이템 사용 처리 시스템
-- [ ] 아이템별 사용 로직
-  - [ ] 열쇠 사용
-  - [ ] 책 읽기
-  - [ ] 메모 읽기
-- [ ] 이벤트 연동
+- [x] 아이템 사용 처리 시스템 (InventoryAction::UseItem)
+- [x] 아이템별 사용 로직 (inventory.rs match 구문)
+  - [x] 열쇠 사용 (확인 메시지)
+  - [ ] 책 읽기 (대화 시스템 연동 필요)
+  - [ ] 메모 읽기 (대화 시스템 연동 필요)
+- [x] 이벤트 연동 (기반 마련됨)
 
 **참조**: 
 - `../reference/06-inventory-system.md` - 아이템 사용
