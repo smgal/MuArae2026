@@ -1,0 +1,44 @@
+# Rust 빌드 산출물
+avej-game/target/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# IDE / 에디터
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.cursor/
+
+# Python (scripts 등)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.eggs/
+
+# 로그·임시
+*.log
+*.tmp
+*.temp
+*.bak
+*.backup
+
+# 환경·비밀
+.env
+.env.local
+.env.*.local
+
+# 기타
+*.local

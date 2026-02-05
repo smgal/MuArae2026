@@ -1,0 +1,229 @@
+use bevy::prelude::*;
+use crate::resources::map_data::MapData;
+use crate::resources::tile_sheet::TileSheet;
+use crate::resources::screen_color::ScreenColorMask;
+use crate::core::constants::{TILE_WIDTH, TILE_HEIGHT};
+
+/// 맵 렌더링 상태를 추적하는 리소스
+/// 향후 사용 예정
+#[derive(Resource, Default)]
+#[allow(dead_code)]
+struct MapRenderState {
+    rendered: bool,
+}
+
+/// 타일맵 렌더링 시스템
+/// 현재는 setup_map_system에서 한 번만 실행되므로 사용하지 않음
+/// 향후 동적 타일 업데이트를 위해 준비됨
+
+/// 맵 데이터 로드 및 렌더링 초기화 시스템
+pub fn setup_map_system(
+    mut commands: Commands,
+    _asset_server: Res<AssetServer>,
+    tile_sheet: Option<Res<TileSheet>>,
+    images: Res<Assets<Image>>,
+    screen_color: Res<ScreenColorMask>,
+) {
+    // 맵 데이터 로드
+    match crate::systems::map_loader::load_map(1) {
+        Ok(map_data) => {
+            // 맵 데이터를 리소스로 등록
+            commands.insert_resource(map_data.clone());
+            
+            // 카메라 설정 (초기 위치는 맵 중앙, 이후 플레이어를 추적)
+            let map_width = map_data.width as f32 * TILE_WIDTH;
+            let map_height = map_data.height as f32 * TILE_HEIGHT;
+            commands.spawn((
+                Camera2d,
+                Transform::from_translation(Vec3::new(
+                    map_width / 2.0,
+                    map_height / 2.0,
+                    1000.0, // 카메라 Z 위치
+                )),
+            ));
+            
+            // 타일맵 렌더링 (텍스처 아틀라스 사용, 없으면 색상으로 폴백. 원본 g_colorMask 적용)
+            render_map_tiles(&mut commands, &map_data, tile_sheet.as_deref(), &images, screen_color.color);
+            
+            // 플레이어 스폰 (맵 데이터 로드 후 실행)
+            spawn_player(&mut commands, &map_data);
+            // NPC 스폰 (맵 데이터의 npcs 리스트 기준)
+            spawn_npcs(&mut commands, &map_data);
+            
+            // 렌더링 상태 리소스 추가 (향후 사용 예정)
+            commands.insert_resource(MapRenderState::default());
+        }
+        Err(e) => {
+            eprintln!("맵 로드 실패: {:?}", e);
+            eprintln!("맵 파일 경로를 확인하세요: assets/maps/map01.json");
+        }
+    }
+}
+
+/// 플레이어 스폰 함수
+fn spawn_player(commands: &mut Commands, map_data: &MapData) {
+    use crate::components::{Player, TilePosition, Direction};
+    use crate::systems::player_sprite::PlayerSpriteAnimation;
+    
+    // 플레이어 시작 위치 (맵 중앙)
+    let start_x = map_data.width / 2 - 25;
+    let start_y = map_data.height / 2 + 2;
+    
+    // Y축 변환: 맵 데이터 Y를 Bevy 월드 좌표로 변환
+    let world_x = start_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
+    let world_y = (map_data.height - start_y - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
+    
+    // 플레이어 엔티티 생성
+    commands.spawn((
+        Player {
+            name: "Player".to_string(),
+        },
+        TilePosition {
+            x: start_x,
+            y: start_y,
+        },
+        Direction::Down,
+        PlayerSpriteAnimation { phase: 0 },
+        Sprite {
+            // 초기 스프라이트는 update_player_sprite_system에서 설정됨
+            custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
+            ..default()
+        },
+        Transform::from_translation(Vec3::new(world_x, world_y, 1.0)),
+    ));
+    
+    eprintln!("✅ 플레이어 스폰 완료: 타일 위치 ({}, {}), 월드 위치 ({}, {})", start_x, start_y, world_x, world_y);
+}
+
+/// NPC 스폰 함수 (맵 데이터의 npcs 기준)
+fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
+    use crate::components::{Npc, NpcId, NpcTilePosition, NpcSpriteAnimation};
+
+    for (idx, npc_data) in map_data.npcs.iter().enumerate() {
+        let (tx, ty) = npc_data.pos;
+        if !map_data.is_valid_position(tx, ty) {
+            eprintln!("[NPC] 스킵: {} — 위치 ({}, {})가 맵 범위 밖", npc_data.name, tx, ty);
+            continue;
+        }
+        let world_x = tx as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
+        let world_y = (map_data.height - ty - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
+
+        commands.spawn((
+            Npc {
+                name: npc_data.name.clone(),
+                char_type: npc_data.char_type,
+            },
+            NpcId(idx as u32), // 원본 TalkData personalId = 배열 인덱스(0-based). map01: 0=빈이름, 1=도움맨1, 2=도움맨2
+            NpcTilePosition { x: tx, y: ty },
+            NpcSpriteAnimation {
+                phase: idx as u32, // 원본 m_ani_pattern_inc에 해당, NPC별로 다른 위상
+            },
+            Sprite {
+                custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
+                ..default()
+            },
+            Transform::from_translation(Vec3::new(world_x, world_y, 0.5)), // 타일(0) 위, 플레이어(1) 아래
+        ));
+    }
+    if !map_data.npcs.is_empty() {
+        eprintln!("✅ NPC 스폰 완료: {}명", map_data.npcs.len());
+    }
+}
+
+/// 타일맵 타일 렌더링
+/// TileSheet가 있으면 텍스처 아틀라스 사용, 없으면 색상 사각형으로 폴백.
+/// color_mask: 원본 g_colorMask (녹색/흰색/오렌지 등 단색 틴트)
+fn render_map_tiles(
+    commands: &mut Commands,
+    map_data: &MapData,
+    tile_sheet: Option<&TileSheet>,
+    images: &Assets<Image>,
+    color_mask: Color,
+) {
+    // 디버깅: TileSheet 상태 확인
+    if tile_sheet.is_some() {
+        eprintln!("[MapRenderer] TileSheet 리소스 발견");
+        if let Some(ts) = tile_sheet {
+            if images.contains(&ts.image) {
+                let img_size = images.get(&ts.image).map(|img| img.size_f32());
+                eprintln!("[MapRenderer] 이미지 Assets에 있음, 크기: {:?}", img_size);
+            } else {
+                eprintln!("[MapRenderer] 경고: TileSheet.image 핸들이 Assets에 없음");
+            }
+        }
+    } else {
+        eprintln!("[MapRenderer] TileSheet 리소스 없음 — 색상 폴백 사용");
+    }
+
+    let image_size = tile_sheet.and_then(|ts| images.get(&ts.image).map(|img| img.size_f32()));
+
+    for y in 0..map_data.height {
+        for x in 0..map_data.width {
+            if let Some(tile_id) = map_data.get_tile(x, y) {
+                // 타일 위치 계산
+                let world_x = x as f32 * TILE_WIDTH;
+                let world_y = (map_data.height - y - 1) as f32 * TILE_HEIGHT; // Y축 뒤집기
+                
+                let sprite = if let (Some(ts), Some(img_size)) = (tile_sheet, image_size) {
+                    // 텍스처 아틀라스 사용
+                    if let Some(rect) = ts.get_tile_rect(tile_id, img_size) {
+                        // 첫 번째 타일만 로그 (너무 많이 출력 방지)
+                        if x == 0 && y == 0 {
+                            eprintln!("[MapRenderer] 타일 ID {} → rect: {:?}", tile_id, rect);
+                        }
+                        Sprite {
+                            image: ts.image.clone(),
+                            rect: Some(rect),
+                            custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
+                            color: color_mask,
+                            ..default()
+                        }
+                    } else {
+                        // 타일 ID가 시트 범위를 벗어나면 색상으로 폴백
+                        if x == 0 && y == 0 {
+                            eprintln!("[MapRenderer] 타일 ID {} → rect 계산 실패 (범위 밖), 색상 폴백", tile_id);
+                        }
+                        fallback_color_sprite(tile_id, color_mask)
+                    }
+                } else {
+                    // TileSheet 없으면 색상으로 폴백
+                    fallback_color_sprite(tile_id, color_mask)
+                };
+                
+                // 타일 엔티티 생성
+                commands.spawn((
+                    sprite,
+                    Transform::from_translation(Vec3::new(
+                        world_x + TILE_WIDTH / 2.0,
+                        world_y + TILE_HEIGHT / 2.0,
+                        0.0,
+                    )),
+                ));
+            }
+        }
+    }
+}
+
+/// TileSheet가 없거나 타일 ID가 범위를 벗어날 때 사용하는 색상 스프라이트 (color_mask 적용)
+fn fallback_color_sprite(tile_id: u32, tint: Color) -> Sprite {
+    let base = match tile_id {
+        id if id < 18 => Color::srgb(0.8, 0.8, 0.8), // 바닥
+        id if id < 36 => Color::srgb(0.4, 0.4, 0.4), // 벽
+        id if id < 54 => Color::srgb(0.6, 0.4, 0.2), // 문/창문
+        id if id < 72 => Color::srgb(0.5, 0.3, 0.1), // 오브젝트
+        _ => Color::srgb(0.2, 0.2, 0.2), // 기타
+    };
+    let b = base.to_srgba();
+    let t = tint.to_srgba();
+    let color = Color::srgba(
+        b.red * t.red,
+        b.green * t.green,
+        b.blue * t.blue,
+        1.0,
+    );
+    Sprite {
+        color,
+        custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
+        ..default()
+    }
+}

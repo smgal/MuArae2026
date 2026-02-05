@@ -1,0 +1,48 @@
+//! 핵심 게임 플러그인 및 상태
+
+use bevy::prelude::*;
+
+pub mod constants;
+pub mod game_state;
+
+pub use constants::*;
+pub use game_state::*;
+
+use crate::resources::{EventFlags, ActiveEvents, ScreenColorMask};
+use crate::resources::time_events::TimeEvents;
+use crate::systems::{
+    camera::camera_follow_player_system,
+    collision::player_collision_system,
+    event_manager::{process_on_event_system, process_open_event_system, check_time_event_system},
+    map_renderer::setup_map_system,
+    npc_sprite::update_npc_sprite_system,
+    player_movement::player_input_system,
+    player_sprite::update_player_sprite_system,
+    tile_sheet_loader::load_tile_sheet,
+};
+
+pub struct GamePlugin;
+
+impl Plugin for GamePlugin {
+    fn build(&self, app: &mut App) {
+        app
+            .insert_resource(ScreenColorMask::default())
+            .insert_resource(EventFlags::default())
+            .insert_resource(ActiveEvents::default())
+            .insert_resource(TimeEvents::default())
+            .add_systems(Startup, (load_tile_sheet, setup_map_system).chain())
+            .add_systems(
+                Update,
+                (
+                    player_input_system,
+                    player_collision_system,
+                    camera_follow_player_system,
+                    update_player_sprite_system,
+                    update_npc_sprite_system,
+                    process_on_event_system,
+                    process_open_event_system,
+                    check_time_event_system,
+                ),
+            );
+    }
+}

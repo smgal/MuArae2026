@@ -1,0 +1,97 @@
+# AVEJ 게임 포팅 프로젝트 - 개발 문서
+
+## 프로젝트 개요
+
+**목표**: 2005년 Delphi/Pascal로 제작된 AVEJ 게임을 Rust + Bevy Engine으로 포팅
+
+**선택된 기술 스택**:
+- **언어**: Rust
+- **게임 엔진**: Bevy 0.18+
+- **개발 도구**: Cursor (AI 보조)
+- **렌더링**: wgpu (Vulkan/Metal/DX12/WebGPU)
+
+**개발자 배경**: C++ 20년 경력
+
+## 문서 구조
+
+### 개발 계획서
+- **[01-development-plan.md](01-development-plan.md)**: 전체 개발 계획 및 체크리스트
+- **[02-rust-bevy-project-structure.md](02-rust-bevy-project-structure.md)**: Rust + Bevy 프로젝트 구조 설계
+
+### 향후 생성될 문서
+- 구현 가이드
+- API 문서
+- 개발 진행 상황
+- 문제 해결 가이드
+
+## 초기 분석 및 결정 기록
+
+초기 분석 및 플랫폼 선택 결정 과정은 **`../reference/` 디렉토리**에 보관되어 있습니다.
+
+- **레퍼런스 문서**: `../reference/` 디렉토리 참조
+- **최종 결정**: Rust + Bevy + Cursor (자세한 내용은 `../reference/DECISION.md`)
+- **원본 소스 코드**: `../reference/REF_win32-game-avej-prototype/`
+
+## 개발 시작하기
+
+### 빠른 시작 (Cursor 사용 시)
+
+1. **프로젝트 클론 후 Cursor에서 열기**
+2. **프롬프트 복사**: 프로젝트 루트의 `.cursor-start.md` 또는 `CURSOR_PROMPT.md` 파일 내용을 복사
+3. **Cursor 채팅에 붙여넣기**: AI가 프로젝트 상태를 파악하고 다음 단계를 제시함
+
+### 수동 시작
+
+1. **개발 계획서 확인**: [01-development-plan.md](01-development-plan.md)를 읽고 전체 계획을 이해합니다.
+2. **프로젝트 구조 확인**: [02-rust-bevy-project-structure.md](02-rust-bevy-project-structure.md)를 참조하여 프로젝트 구조를 설정합니다.
+3. **Phase 1부터 시작**: 개발 계획서의 Phase 1 체크리스트를 따라 개발을 시작합니다.
+
+## 참조 자료
+
+### 원본 분석 문서
+- `../reference/` 디렉토리의 모든 문서
+- 특히 `../reference/01-overview.md`부터 `../reference/11-dependencies.md`까지
+
+### 원본 소스 코드
+- `../reference/REF_win32-game-avej-prototype/`
+
+### 외부 자료
+- Bevy 공식 문서: https://bevyengine.org/learn/book/
+- Rust 공식 문서: https://doc.rust-lang.org/
+- Bevy 예제: https://github.com/bevyengine/bevy/tree/main/examples
+
+## 개발 가이드라인
+
+### 코드 스타일
+- Rust 표준 코딩 스타일 준수
+- `rustfmt` 사용
+- `clippy` 사용
+
+### 커밋 메시지
+- 명확한 커밋 메시지 작성
+- Phase와 작업 항목 명시
+- 예: `[Phase 2] 타일맵 렌더링 시스템 구현`
+
+### 테스트
+- 각 Phase 완료 시 테스트 수행
+- 기능별 단위 테스트 (선택)
+- 통합 테스트
+
+## 문제 해결
+
+### 컴파일 에러
+1. 에러 메시지 확인
+2. Cursor AI에게 에러 설명 요청
+3. 참조 문서 확인 (`../reference/`)
+4. Bevy 문서 확인
+
+### 런타임 에러
+1. 로그 확인
+2. 디버거 사용
+3. Cursor AI에게 도움 요청
+
+## 진행 상황 추적
+
+각 Phase 완료 시 체크리스트를 확인하고, 다음 Phase로 진행합니다.
+
+현재 진행 상황은 각 Phase의 체크리스트로 추적합니다.
