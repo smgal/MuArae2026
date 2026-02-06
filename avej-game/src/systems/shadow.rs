@@ -1,4 +1,10 @@
 use bevy::prelude::*;
+use bevy::mesh::Mesh2d;
+// use bevy::sprite::MeshMaterial2d; // PRELUDE HAS IT!
+// use bevy::sprite::MeshMaterial2d; // PRELUDE HAS IT!
+// use bevy::sprite::MeshMaterial2d; // PRELUDE HAS IT!
+use bevy::asset::RenderAssetUsages; // Defined in bevy_asset
+use bevy::render::render_resource::PrimitiveTopology;
 use crate::components::{Player, TilePosition};
 
 // Constants from UConfig.pas & Bevy World Scaling
@@ -19,6 +25,7 @@ pub struct Shadow;
 #[derive(Component)]
 pub struct ShadowMesh(pub Handle<Mesh>);
 
+/*
 #[derive(Bundle)]
 struct DebugShadowBundle {
     mesh: Mesh2d,
@@ -26,6 +33,7 @@ struct DebugShadowBundle {
     transform: Transform,
     // material: MeshMaterial2d<ColorMaterial>, // Commented out to isolate Mesh2d
 }
+*/
 
 pub fn shadow_casting_system(
     mut commands: Commands,
@@ -33,47 +41,74 @@ pub fn shadow_casting_system(
     mut materials: ResMut<Assets<ColorMaterial>>,
     player_query: Query<&Transform, With<Player>>,
     mut caster_query: Query<(Entity, &Transform, &mut ShadowCaster)>,
+    // shadow_query: Query<&ShadowMesh>,
 ) {
     let player_transform = match player_query.iter().next() {
         Some(p) => p,
         None => return,
     };
     
+    // Original Dynamic Mesh Logic
     let px = player_transform.translation.x;
     let py = player_transform.translation.y;
 
     for (caster_entity, caster_trans, mut caster) in caster_query.iter_mut() {
-        // Optimization: Distance check
-        if caster_trans.translation.distance_squared(player_transform.translation) > 800.0 * 800.0 {
-             continue;
-        }
+        // Use the caster's Transform directly - it already has Y-flip applied!
+        let caster_x = caster_trans.translation.x;
+        let caster_y = caster_trans.translation.y;
+        
+        let (bx_min, bx_max, by_min, by_max) = (
+            caster_x - BLOCK_W_SIZE / 2.0,
+            caster_x + BLOCK_W_SIZE / 2.0,
+            caster_y - BLOCK_H_SIZE / 2.0,
+            caster_y + BLOCK_H_SIZE / 2.0,
+        );
+        
+        if let Some(vertices) = calculate_shadow_vertices(
+            px, py, 
+            bx_min, bx_max, 
+            by_min, by_max
+        ) {
+             // Create Mesh (Bevy requires Float32x3 even for 2D, but Z=0 keeps it planar)
+             let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+             let positions: Vec<[f32; 3]> = vertices;
+             let uvs = vec![[0.0, 0.0]; positions.len()]; // Dummy UVs
+             
+             mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions);
+             mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uvs);
+             
+             let mesh_handle = meshes.add(mesh);
+             let mat_handle = materials.add(ColorMaterial::from(Color::BLACK)); // Fully opaque black
 
-        // If shadow already exists, skipping update for Sprite fallback (static shadow)
-        if caster.shadow_entity.is_some() {
-            continue;
-        }
-
-        let bx_min = caster_trans.translation.x - BLOCK_W_SIZE / 2.0;
-        let bx_max = caster_trans.translation.x + BLOCK_W_SIZE / 2.0;
-        let by_min = caster_trans.translation.y - BLOCK_H_SIZE / 2.0;
-        let by_max = caster_trans.translation.y + BLOCK_H_SIZE / 2.0;
-
-        // Still running calculation logic to verify it works (even if unused for sprite)
-        if let Some(_verts) = calculate_shadow_vertices(px, py, bx_min, bx_max, by_min, by_max) {
-             // Spawn new shadow
-             let shadow_id = commands.spawn((
-                 Sprite {
-                     color: Color::BLACK.with_alpha(0.5),
-                     custom_size: Some(Vec2::new(BLOCK_W_SIZE, BLOCK_H_SIZE)),
-                     ..default()
-                 },
-                 Transform::from_translation(Vec3::new(0.0, 0.0, -0.1)),
-                 Shadow,
-                 crate::components::MapEntity,
-             )).id();
-
-             commands.entity(caster_entity).add_child(shadow_id);
-             caster.shadow_entity = Some(shadow_id);
+             if let Some(shadow_entity) = caster.shadow_entity {
+                  // Update existing
+                  commands.entity(shadow_entity).insert((
+                      Mesh2d(mesh_handle),
+                      MeshMaterial2d(mat_handle),
+                  ));
+             } else {
+                  // Shadow is independent entity (not child) since vertices are in world coordinates
+                  let shadow_id = commands.spawn((
+                      Mesh2d(mesh_handle),
+                      MeshMaterial2d(mat_handle), 
+                      Transform::from_translation(Vec3::new(0.0, 0.0, 0.1)), // Z for render order only
+                      GlobalTransform::default(),
+                      Visibility::default(),
+                      InheritedVisibility::default(),
+                      ViewVisibility::default(),
+                      Shadow,
+                      crate::components::MapEntity,
+                  )).id();
+                  
+                  // Do NOT add as child - shadow uses absolute world coordinates
+                  caster.shadow_entity = Some(shadow_id);
+             }
+        } else {
+             // Hide shadow if invalid
+             if let Some(shadow_entity) = caster.shadow_entity {
+                  commands.entity(shadow_entity).despawn();
+                  caster.shadow_entity = None;
+             }
         }
     }
 }
@@ -89,11 +124,12 @@ fn calculate_shadow_vertices(
     if px > bx_max { status = 0; } // Right
     else if px < bx_min { status = 2; } // Left
     
-    if py < by_min { 
-        // Below
-    } else if py > by_max {
-        // Above
+    // Bevy: Y축이 위로 증가 (원본 Direct3D와 반대)
+    if py > by_max { 
+        // Above (Bevy: Y가 클수록 위)
         status += 6; 
+    } else if py < by_min {
+        // Below (Bevy: Y가 작을수록 아래)
     } else {
         // Center Y
         status += 3;
@@ -117,15 +153,14 @@ fn calculate_shadow_vertices(
     let v1 = chara + (v0 - chara) * 1500.0;
     let v2 = chara + (v3 - chara) * 1500.0;
     
-    let center = Vec2::new((bx_min + bx_max)/2.0, (by_min + by_max)/2.0);
-    
-    let l0 = [v0.x - center.x, v0.y - center.y, 0.0];
-    let l1 = [v1.x - center.x, v1.y - center.y, 0.0];
-    let l2 = [v2.x - center.x, v2.y - center.y, 0.0];
-    let l3 = [v3.x - center.x, v3.y - center.y, 0.0];
-    
+    // Original uses absolute world coordinates (not center-relative)
+    // Bevy requires Float32x3 format, but Z=0 keeps mesh planar (2D)
     Some(vec![
-        l0, l1, l2, 
-        l0, l2, l3  
+        [v0.x, v0.y, 0.0], 
+        [v1.x, v1.y, 0.0], 
+        [v2.x, v2.y, 0.0], 
+        [v0.x, v0.y, 0.0], 
+        [v2.x, v2.y, 0.0], 
+        [v3.x, v3.y, 0.0]
     ])
 }

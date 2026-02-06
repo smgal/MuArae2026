@@ -124,7 +124,7 @@ pub fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
                 custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
                 ..default()
             },
-            Transform::from_translation(Vec3::new(world_x, world_y, 0.5)), // 타일(0) 위, 플레이어(1) 아래
+            Transform::from_translation(Vec3::new(world_x, world_y, 0.05)), // Below shadows (0.1)
             crate::components::MapEntity,
         ));
     }
@@ -194,8 +194,14 @@ pub fn render_map_tiles(
                 };
                 
                 // Z-Index Sorting:
-                // Floor (0.0) < Shadow (0.1) < Wall/Object (0.2) < Actor (0.5) < Player (1.0)
-                let z_index = if tile_id < 18 { 0.0 } else { 0.2 };
+                // Floor (0.0) < Objects/NPCs (0.05) < Shadow (0.1) < Wall (0.2) < Player (0.5)
+                let z_index = if tile_id < 18 {
+                    0.0  // Floor
+                } else if tile_id >= 54 && tile_id < 72 {
+                    0.05 // Objects (below shadows)
+                } else {
+                    0.2  // Walls
+                };
 
                 // 타일 엔티티 생성
                 let mut entity_cmds = commands.spawn((
@@ -209,8 +215,9 @@ pub fn render_map_tiles(
                     crate::components::TilePosition { x: x as u32, y: y as u32 },
                 ));
 
-                // 벽(18~35), 문(36~53), 오브젝트(54~71) 모두 그림자 캐스팅
-                if tile_id >= 18 && tile_id < 72 && !matches!(tile_id, 37 | 39 | 41 | 43) {
+                // Only walls (18~35) and doors (36~53) cast shadows, not objects (54~71)
+                // Exclude open doors: 37, 39, 41, 43
+                if tile_id >= 18 && tile_id < 54 && !matches!(tile_id, 37 | 39 | 41 | 43) {
                     entity_cmds.insert(crate::systems::shadow::ShadowCaster {
                          tile_x: x as i32,
                          tile_y: y as i32,
