@@ -210,11 +210,30 @@ pub fn render_map_tiles(
                 ));
 
                 // 벽(18~35) 또는 오브젝트(54~71)인 경우 ShadowCaster 추가
-                // (36~53은 문/창문, 투명할 수 있으므로 제외하거나 필요시 추가)
                 if (tile_id >= 18 && tile_id < 36) || (tile_id >= 54 && tile_id < 72) {
                     entity_cmds.insert(crate::systems::shadow::ShadowCaster {
                          tile_x: x as i32,
                          tile_y: y as i32,
+                    });
+                }
+                
+                // 타일 애니메이션 (원본 분석 결과)
+                // ID 21~26 (WALL_MOVEABLE_BASE ~ WALL_MOVEABLE_END) -> 6프레임 애니메이션 (ABCDEF)
+                // 패턴: 21, 22, 23, 24, 25, 26 순환
+                let anim_pattern = if tile_id >= 21 && tile_id <= 26 {
+                     Some(vec![21, 22, 23, 24, 25, 26])
+                } else {
+                    None
+                };
+                
+                if let Some(pattern) = anim_pattern {
+                     // 현재 타일 ID에 맞는 시작 인덱스 계산
+                     let start_idx = pattern.iter().position(|&x| x == tile_id).unwrap_or(0);
+                     
+                     entity_cmds.insert(crate::systems::tile_animation::TileAnimation {
+                        pattern,
+                        timer: Timer::from_seconds(0.2, TimerMode::Repeating), // 원본 속도 추정 (약 0.2초)
+                        current_idx: start_idx,
                     });
                 }
             }

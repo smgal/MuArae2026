@@ -15,4 +15,5 @@ pub mod inventory;
 pub mod map_transition;
 pub mod save_load_system;
 pub mod shadow;
+pub mod tile_animation;
 pub mod visibility;
