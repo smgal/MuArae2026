@@ -20,4 +20,7 @@ pub use talk_data::{get_talk_response, KEYWORD_BYE, KEYWORD_GREETING};
 pub use item_registry::{ItemRegistry, ItemInfo};
 
 pub mod map_transition;
+pub mod save_data;
+
 pub use map_transition::MapTransition;
+pub use save_data::SaveData;

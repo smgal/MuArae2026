@@ -47,7 +47,9 @@ impl Plugin for GamePlugin {
                     crate::systems::inventory::inventory_system,
                     crate::ui::inventory::inventory_ui_system,
                     crate::systems::map_transition::map_transition_system,
-                    crate::systems::map_transition::check_portal_system,
+                    crate::systems::save_load_system::restore_loaded_data_system,
+                    crate::systems::save_load_system::save_game_system,
+                    crate::systems::save_load_system::load_game_system,
                 ),
             );
             

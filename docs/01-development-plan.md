@@ -679,6 +679,8 @@ avej-game/
 - 게임 상태 저장 시스템
 - 게임 상태 로드 시스템
 - 저장 파일 검증
+- **스키마 변경 대응**: 필드 추가 시 자동 기본값 반영 (하위 호환성)
+- **버전 관리**: 저장 파일 버전과 코드 버전 간 호환성 체크
 
 ### 체크리스트
 
@@ -687,7 +689,9 @@ avej-game/
 - [ ] 저장 데이터 구조 정의
   ```rust
   #[derive(Serialize, Deserialize)]
+  #[serde(default)] // 필드 추가 시 호환성 보장
   pub struct SaveData {
+      pub version: u32,
       pub event_flags: EventFlags,
       pub map_data: MapSaveData,
       pub player_data: PlayerSaveData,
