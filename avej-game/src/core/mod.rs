@@ -12,7 +12,6 @@ use crate::resources::{EventFlags, ActiveEvents, ScreenColorMask};
 use crate::resources::time_events::TimeEvents;
 use crate::systems::{
     camera::camera_follow_player_system,
-    collision::player_collision_system,
     event_manager::{process_on_event_system, process_open_event_system, check_time_event_system},
     map_renderer::setup_map_system,
     npc_sprite::update_npc_sprite_system,
@@ -32,12 +31,12 @@ impl Plugin for GamePlugin {
             .insert_resource(TimeEvents::default())
             .insert_resource(crate::resources::ItemRegistry::default())
             .insert_resource(crate::resources::MapTransition::default())
+            .insert_resource(crate::components::FocusCache::default())
             .add_systems(Startup, (load_tile_sheet, setup_map_system, crate::resources::item_registry::load_item_registry_system).chain())
             .add_systems(
                 Update,
                 (
                     player_input_system,
-                    player_collision_system,
                     camera_follow_player_system,
                     update_player_sprite_system,
                     update_npc_sprite_system,
@@ -55,11 +54,14 @@ impl Plugin for GamePlugin {
                     crate::systems::save_load_system::restore_loaded_data_system,
                     crate::systems::save_load_system::save_game_system,
                     crate::systems::save_load_system::load_game_system,
-                    crate::systems::shadow::shadow_casting_system, // Enabled with ported logic
+                    crate::systems::player_sprite::update_player_sprite_system,
+                    crate::systems::npc_sprite::update_npc_sprite_system,
+                    crate::systems::shadow::shadow_casting_system,
                     crate::systems::visibility::visibility_system,
                     crate::systems::tile_animation::tile_animation_system,
                     crate::systems::focus_system::focus_detection_system,
                     crate::systems::focus_highlight::focus_highlight_system,
+                    crate::systems::action_system::action_key_system,
                 ),
             );
             

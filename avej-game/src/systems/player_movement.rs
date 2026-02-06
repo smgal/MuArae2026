@@ -90,9 +90,11 @@ pub fn player_input_system(
         }
         // If no movement, Direction stays the same (last movement direction)
         
-        // Update Tile Position
+        // Update Tile Position only if changed
         let (next_tx, next_ty) = world_to_tile(transform.translation.truncate(), map_data.height);
-        tile_pos.x = next_tx;
-        tile_pos.y = next_ty;
+        if tile_pos.x != next_tx || tile_pos.y != next_ty {
+            tile_pos.x = next_tx;
+            tile_pos.y = next_ty;
+        }
     }
 }

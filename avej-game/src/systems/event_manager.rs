@@ -20,23 +20,36 @@ pub fn process_on_event_system(
     query: Query<&TilePosition, (With<Player>, Changed<TilePosition>)>,
     map_data: Res<MapData>,
     mut event_flags: ResMut<EventFlags>,
+    mut last_on_tile: Local<Option<(u32, u32)>>,
 ) {
     for tile_pos in query.iter() {
+        // 이미 처리한 타일이면 건너뛰기
+        if let Some(last) = *last_on_tile {
+            if last == (tile_pos.x, tile_pos.y) {
+                continue;
+            }
+        }
+        
         // 현재 위치의 On 이벤트 찾기
         let events = find_events_at_position(&map_data, tile_pos.x, tile_pos.y);
+        let mut triggered = false;
         
         for event in events {
             if event.event_type == EventType::On {
                 // On 이벤트 처리
-                // 이벤트 플래그 설정
                 event_flags.set_flag(event.id, true);
                 
-                // 디버그 출력 (향후 제거)
-                println!("On 이벤트 발생: ID={}, 위치=({}, {})", event.id, tile_pos.x, tile_pos.y);
-                
-                // 향후: 이벤트 프로시저 호출
-                // 예: 계단 처리, 맵 전환 등
+                // 디버그 출력 (타겟 변경 시에만)
+                println!("[EVT][_ON_] ID {} at ({}, {})", event.id, tile_pos.x, tile_pos.y);
+                triggered = true;
             }
+        }
+        
+        // 마지막 타일 업데이트
+        if triggered {
+            *last_on_tile = Some((tile_pos.x, tile_pos.y));
+        } else {
+            *last_on_tile = None;
         }
     }
 }
@@ -147,7 +160,7 @@ pub fn process_open_event_system(
                         event_flags.set_flag(flag, true);
                     }
                     
-                    println!("문 상태 변경: 타일 ({}, {}) {} -> {}", 
+                    println!("[EVT][OPEN] 타일 ({}, {}) {} -> {}", 
                         faced_tile_x, faced_tile_y, current_tile_id, new_tile_id);
                 }
             }
@@ -222,7 +235,7 @@ pub fn process_read_event_system(
         if let Some(event) = query_read_event(&map_data, faced_tile_x, faced_tile_y, &event_flags) {
             // 이벤트 프로시저 호출 (향후 구현)
             // 현재는 디버그 출력만
-            println!("Read 이벤트 발생: ID={}, 위치=({}, {})", event.id, faced_tile_x, faced_tile_y);
+            println!("[EVT][READ] ID={}, 위치=({}, {})", event.id, faced_tile_x, faced_tile_y);
             
             // 향후: 게임 모드를 ReadBook 모드로 변경하고 텍스트 표시
             // 예: 게임 상태를 ReadBook으로 변경, 텍스트 UI 표시
@@ -314,7 +327,7 @@ pub fn process_search_event_system(
                         event_flag_to_set = Some(event.flag);
                     }
                     
-                    println!("Search 이벤트 발생: ID={}, 위치=({}, {})", event.id, faced_tile_x, faced_tile_y);
+                    println!("[EVT][SRCH] ID={}, 위치=({}, {})", event.id, faced_tile_x, faced_tile_y);
                     break; // 첫 번째 Search 이벤트만 처리
                 }
             }
@@ -357,7 +370,7 @@ pub fn check_time_event_system(
     for event_id in processed_event_ids {
         // 이벤트 프로시저 호출 (향후 구현)
         // 현재는 디버그 출력만
-        println!("시간 이벤트 발생: ID={}, 틱={}", event_id, time_events.current_tick);
+        println!("[EVT][TIME] ID={}, 틱={}", event_id, time_events.current_tick);
         
         // 맵 데이터에서 Time 이벤트 찾기
         for event in &map_data.events {
