@@ -50,6 +50,8 @@ impl Plugin for GamePlugin {
                     crate::systems::save_load_system::restore_loaded_data_system,
                     crate::systems::save_load_system::save_game_system,
                     crate::systems::save_load_system::load_game_system,
+                    // crate::systems::shadow::shadow_casting_system, // Disabled for testing BFS
+                    crate::systems::visibility::visibility_system,
                 ),
             );
             

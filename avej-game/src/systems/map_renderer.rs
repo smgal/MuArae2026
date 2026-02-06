@@ -116,6 +116,7 @@ pub fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
             },
             NpcId(idx as u32), // 원본 TalkData personalId = 배열 인덱스(0-based). map01: 0=빈이름, 1=도움맨1, 2=도움맨2
             NpcTilePosition { x: tx, y: ty },
+            crate::components::TilePosition { x: tx, y: ty }, // Visibility system uses this
             NpcSpriteAnimation {
                 phase: idx as u32, // 원본 m_ani_pattern_inc에 해당, NPC별로 다른 위상
             },
@@ -192,16 +193,30 @@ pub fn render_map_tiles(
                     fallback_color_sprite(tile_id, color_mask)
                 };
                 
+                // Z-Index Sorting:
+                // Floor (0.0) < Shadow (0.1) < Wall/Object (0.2) < Actor (0.5) < Player (1.0)
+                let z_index = if tile_id < 18 { 0.0 } else { 0.2 };
+
                 // 타일 엔티티 생성
-                commands.spawn((
+                let mut entity_cmds = commands.spawn((
                     sprite,
                     Transform::from_translation(Vec3::new(
                         world_x + TILE_WIDTH / 2.0,
                         world_y + TILE_HEIGHT / 2.0,
-                        0.0,
+                        z_index,
                     )),
                     crate::components::MapEntity,
+                    crate::components::TilePosition { x: x as u32, y: y as u32 },
                 ));
+
+                // 벽(18~35) 또는 오브젝트(54~71)인 경우 ShadowCaster 추가
+                // (36~53은 문/창문, 투명할 수 있으므로 제외하거나 필요시 추가)
+                if (tile_id >= 18 && tile_id < 36) || (tile_id >= 54 && tile_id < 72) {
+                    entity_cmds.insert(crate::systems::shadow::ShadowCaster {
+                         tile_x: x as i32,
+                         tile_y: y as i32,
+                    });
+                }
             }
         }
     }
