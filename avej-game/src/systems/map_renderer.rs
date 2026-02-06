@@ -83,6 +83,7 @@ pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
             y: start_y,
         },
         Direction::Down,
+        crate::components::InputDirection::default(),
         PlayerSpriteAnimation { phase: 0 },
         Sprite {
             // 초기 스프라이트는 update_player_sprite_system에서 설정됨

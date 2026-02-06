@@ -34,6 +34,17 @@ impl Direction {
         }
     }
     
+    /// 방향을 타일 델타 (dx, dy)로 변환
+    /// 타일/맵 좌표계 기준: Y가 증가하면 아래로 (배열 인덱스)
+    pub fn to_delta(&self) -> (i32, i32) {
+        match self {
+            Direction::Down => (0, 1),   // 아래로 = 타일 Y 증가
+            Direction::Right => (1, 0),
+            Direction::Up => (0, -1),    // 위로 = 타일 Y 감소
+            Direction::Left => (-1, 0),
+        }
+    }
+    
     /// 키보드 입력에서 방향 가져오기
     #[allow(dead_code)]
     pub fn from_keycode(key: KeyCode) -> Option<Self> {
@@ -44,6 +55,16 @@ impl Direction {
             KeyCode::ArrowLeft | KeyCode::KeyA => Some(Direction::Left),
             _ => None,
         }
+    }
+}
+
+/// 입력 방향 (키보드 입력 기준, 충돌 무관)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Component)]
+pub struct InputDirection(pub Direction);
+
+impl Default for InputDirection {
+    fn default() -> Self {
+        InputDirection(Direction::Down)
     }
 }
 

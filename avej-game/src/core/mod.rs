@@ -58,6 +58,8 @@ impl Plugin for GamePlugin {
                     crate::systems::shadow::shadow_casting_system, // Enabled with ported logic
                     crate::systems::visibility::visibility_system,
                     crate::systems::tile_animation::tile_animation_system,
+                    crate::systems::focus_system::focus_detection_system,
+                    crate::systems::focus_highlight::focus_highlight_system,
                 ),
             );
             

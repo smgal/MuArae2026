@@ -17,3 +17,5 @@ pub mod save_load_system;
 pub mod shadow;
 pub mod tile_animation;
 pub mod visibility;
+pub mod focus_system;
+pub mod focus_highlight;

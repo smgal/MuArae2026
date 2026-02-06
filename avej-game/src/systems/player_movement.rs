@@ -10,7 +10,7 @@ use crate::systems::collision::{check_moveable_rect_with_npcs, world_to_tile};
 pub fn player_input_system(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     map_data: Res<MapData>,
-    mut query: Query<(&mut Transform, &mut TilePosition, &mut Direction), With<Player>>,
+    mut query: Query<(&mut Transform, &mut TilePosition, &mut Direction, &mut crate::components::InputDirection), With<Player>>,
     npc_query: Query<&TilePosition, (With<crate::components::Npc>, Without<Player>)>,
     time: Res<Time>,
 ) {
@@ -19,24 +19,29 @@ pub fn player_input_system(
         .map(|pos| (pos.x, pos.y))
         .collect();
 
-    for (mut transform, mut tile_pos, mut direction) in query.iter_mut() {
+    for (mut transform, mut tile_pos, mut direction, mut input_direction) in query.iter_mut() {
         let mut move_direction = Vec2::ZERO;
+        let mut has_input = false;
 
         if keyboard_input.pressed(KeyCode::ArrowUp) {
             move_direction.y += 1.0;
-            *direction = Direction::Up;
+            input_direction.0 = Direction::Up;
+            has_input = true;
         }
         if keyboard_input.pressed(KeyCode::ArrowDown) {
             move_direction.y -= 1.0;
-            *direction = Direction::Down;
+            input_direction.0 = Direction::Down;
+            has_input = true;
         }
         if keyboard_input.pressed(KeyCode::ArrowLeft) {
             move_direction.x -= 1.0;
-            *direction = Direction::Left;
+            input_direction.0 = Direction::Left;
+            has_input = true;
         }
         if keyboard_input.pressed(KeyCode::ArrowRight) {
             move_direction.x += 1.0;
-            *direction = Direction::Right;
+            input_direction.0 = Direction::Right;
+            has_input = true;
         }
 
         if move_direction.length() <= 0.0 {
@@ -70,8 +75,20 @@ pub fn player_input_system(
         }
 
         // Apply final position
+        let old_x = transform.translation.x;
+        let old_y = transform.translation.y;
         transform.translation.x = final_x;
         transform.translation.y = final_y;
+        
+        // Update Direction based on actual movement
+        let dx = final_x - old_x;
+        let dy = final_y - old_y;
+        if dx.abs() > dy.abs() {
+            *direction = if dx > 0.0 { Direction::Right } else { Direction::Left };
+        } else if dy.abs() > 0.0 {
+            *direction = if dy > 0.0 { Direction::Up } else { Direction::Down };
+        }
+        // If no movement, Direction stays the same (last movement direction)
         
         // Update Tile Position
         let (next_tx, next_ty) = world_to_tile(transform.translation.truncate(), map_data.height);
