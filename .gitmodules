@@ -1,0 +1,3 @@
+[submodule "reference/REF_win32-game-avej-prototype"]
+	path = reference/REF_win32-game-avej-prototype
+	url = https://github.com/smgal/win32-game-avej-prototype
