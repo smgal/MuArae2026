@@ -67,7 +67,7 @@ pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
     
     // 플레이어 시작 위치 (맵 중앙)
     let start_x = map_data.width / 2 - 25;
-    let start_y = map_data.height / 2 + 2;
+    let start_y = map_data.height / 2 + 6;
     
     // Y축 변환: 맵 데이터 Y를 Bevy 월드 좌표로 변환
     let world_x = start_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
@@ -209,11 +209,12 @@ pub fn render_map_tiles(
                     crate::components::TilePosition { x: x as u32, y: y as u32 },
                 ));
 
-                // 벽(18~35) 또는 오브젝트(54~71)인 경우 ShadowCaster 추가
-                if (tile_id >= 18 && tile_id < 36) || (tile_id >= 54 && tile_id < 72) {
+                // 벽(18~35), 문(36~53), 오브젝트(54~71) 모두 그림자 캐스팅
+                if tile_id >= 18 && tile_id < 72 && !matches!(tile_id, 37 | 39 | 41 | 43) {
                     entity_cmds.insert(crate::systems::shadow::ShadowCaster {
                          tile_x: x as i32,
                          tile_y: y as i32,
+                         shadow_entity: None,
                     });
                 }
                 

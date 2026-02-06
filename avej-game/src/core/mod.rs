@@ -44,13 +44,18 @@ impl Plugin for GamePlugin {
                     process_on_event_system,
                     process_open_event_system,
                     check_time_event_system,
+                ),
+            )
+            .add_systems(
+                Update,
+                (
                     crate::systems::inventory::inventory_system,
                     crate::ui::inventory::inventory_ui_system,
                     crate::systems::map_transition::map_transition_system,
                     crate::systems::save_load_system::restore_loaded_data_system,
                     crate::systems::save_load_system::save_game_system,
                     crate::systems::save_load_system::load_game_system,
-                    // crate::systems::shadow::shadow_casting_system, // Disabled for testing BFS
+                    crate::systems::shadow::shadow_casting_system, // Enabled with ported logic
                     crate::systems::visibility::visibility_system,
                     crate::systems::tile_animation::tile_animation_system,
                 ),

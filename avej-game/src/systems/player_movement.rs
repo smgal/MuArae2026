@@ -4,14 +4,21 @@ use bevy::prelude::*;
 use crate::components::{Player, TilePosition, Direction};
 use crate::core::constants::PLAYER_MOVE_SPEED;
 use crate::resources::map_data::MapData;
-use crate::systems::collision::{check_moveable_rect, world_to_tile};
+use std::collections::HashSet;
+use crate::systems::collision::{check_moveable_rect_with_npcs, world_to_tile};
 
 pub fn player_input_system(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     map_data: Res<MapData>,
     mut query: Query<(&mut Transform, &mut TilePosition, &mut Direction), With<Player>>,
+    npc_query: Query<&TilePosition, (With<crate::components::Npc>, Without<Player>)>,
     time: Res<Time>,
 ) {
+    // Collect NPC positions for collision
+    let npc_positions: HashSet<(u32, u32)> = npc_query.iter()
+        .map(|pos| (pos.x, pos.y))
+        .collect();
+
     for (mut transform, mut tile_pos, mut direction) in query.iter_mut() {
         let mut move_direction = Vec2::ZERO;
 
@@ -38,17 +45,37 @@ pub fn player_input_system(
 
         let normalized = move_direction.normalize();
         let movement = normalized * PLAYER_MOVE_SPEED * time.delta_secs();
-        let next_world = Vec2::new(
-            transform.translation.x + movement.x,
-            transform.translation.y + movement.y,
-        );
-        let (next_tx, next_ty) = world_to_tile(next_world, map_data.height);
-
-        if check_moveable_rect(next_world, &map_data) {
-            transform.translation.x = next_world.x;
-            transform.translation.y = next_world.y;
-            tile_pos.x = next_tx;
-            tile_pos.y = next_ty;
+        
+        // Sliding Logic: Check X and Y independently
+        let mut final_x = transform.translation.x;
+        let mut final_y = transform.translation.y;
+        
+        // Try X movement
+        if movement.x != 0.0 {
+            let next_x_pos = Vec2::new(final_x + movement.x, final_y);
+            if check_moveable_rect_with_npcs(next_x_pos, &map_data, &npc_positions) {
+                final_x += movement.x;
+            }
         }
+        
+        // Try Y movement (independent check from current position to allowing sliding)
+        // If we want "slide against wall", we theoretically check Y from the *new* X?
+        // But if X failed, we check from old X.
+        // So we just check from (final_x, final_y + movement.y).
+        if movement.y != 0.0 {
+            let next_y_pos = Vec2::new(final_x, final_y + movement.y);
+            if check_moveable_rect_with_npcs(next_y_pos, &map_data, &npc_positions) {
+                final_y += movement.y;
+            }
+        }
+
+        // Apply final position
+        transform.translation.x = final_x;
+        transform.translation.y = final_y;
+        
+        // Update Tile Position
+        let (next_tx, next_ty) = world_to_tile(transform.translation.truncate(), map_data.height);
+        tile_pos.x = next_tx;
+        tile_pos.y = next_ty;
     }
 }

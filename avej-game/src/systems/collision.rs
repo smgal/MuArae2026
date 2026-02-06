@@ -6,8 +6,8 @@ use crate::resources::map_data::MapData;
 use crate::core::constants::{TILE_WIDTH, TILE_HEIGHT};
 
 /// 원본 m_space: BLOCK_W_SIZE div 2, BLOCK_H_SIZE div 2
-const PLAYER_HALF_W: f32 = TILE_WIDTH / 2.0;  // 14
-const PLAYER_HALF_H: f32 = TILE_HEIGHT / 2.0; // 16
+pub const PLAYER_HALF_W: f32 = TILE_WIDTH / 2.0 - 2.0;  // 12.0 (To allow passing through gaps)
+pub const PLAYER_HALF_H: f32 = TILE_HEIGHT / 2.0 - 2.0; // 14.0
 
 // 원본 UConfig.pas 상수 (BLOCK_W_PITCH = 18)
 const FLOOR_END: u32 = 1 * 18 - 1 - 4;           // 13
@@ -71,6 +71,38 @@ pub fn check_tile_collision(tile_x: u32, tile_y: u32, map_data: &MapData) -> boo
         return is_tile_moveable(tile_id);
     }
     false
+}
+
+/// 원본 m_MoveTest + NPC Collision
+pub fn check_moveable_rect_with_npcs(
+    world_center: Vec2, 
+    map_data: &MapData, 
+    npc_positions: &std::collections::HashSet<(u32, u32)>
+) -> bool {
+    // 1. Check Map Collision
+    if !check_moveable_rect(world_center, map_data) {
+        return false;
+    }
+    
+    // 2. Check NPC Collision
+    let left = world_center.x - PLAYER_HALF_W;
+    let right = world_center.x + PLAYER_HALF_W - 1.0;
+    let top = world_center.y + PLAYER_HALF_H;
+    let bottom = world_center.y - PLAYER_HALF_H;
+    let corners = [
+        Vec2::new(left, top),
+        Vec2::new(right, top),
+        Vec2::new(right, bottom),
+        Vec2::new(left, bottom),
+    ];
+    for p in corners {
+        let (tx, ty) = world_to_tile(p, map_data.height);
+        if npc_positions.contains(&(tx, ty)) {
+            return false;
+        }
+    }
+    
+    true
 }
 
 /// 원본 m_MoveTest: 플레이어 중심 월드에서 4코너 타일이 모두 이동 가능한지 검사
