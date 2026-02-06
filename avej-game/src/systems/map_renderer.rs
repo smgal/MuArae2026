@@ -61,7 +61,7 @@ pub fn setup_map_system(
 }
 
 /// 플레이어 스폰 함수
-fn spawn_player(commands: &mut Commands, map_data: &MapData) {
+pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
     use crate::components::{Player, TilePosition, Direction};
     use crate::systems::player_sprite::PlayerSpriteAnimation;
     
@@ -97,7 +97,7 @@ fn spawn_player(commands: &mut Commands, map_data: &MapData) {
 }
 
 /// NPC 스폰 함수 (맵 데이터의 npcs 기준)
-fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
+pub fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
     use crate::components::{Npc, NpcId, NpcTilePosition, NpcSpriteAnimation};
 
     for (idx, npc_data) in map_data.npcs.iter().enumerate() {
@@ -124,6 +124,7 @@ fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
                 ..default()
             },
             Transform::from_translation(Vec3::new(world_x, world_y, 0.5)), // 타일(0) 위, 플레이어(1) 아래
+            crate::components::MapEntity,
         ));
     }
     if !map_data.npcs.is_empty() {
@@ -134,7 +135,7 @@ fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
 /// 타일맵 타일 렌더링
 /// TileSheet가 있으면 텍스처 아틀라스 사용, 없으면 색상 사각형으로 폴백.
 /// color_mask: 원본 g_colorMask (녹색/흰색/오렌지 등 단색 틴트)
-fn render_map_tiles(
+pub fn render_map_tiles(
     commands: &mut Commands,
     map_data: &MapData,
     tile_sheet: Option<&TileSheet>,
@@ -182,7 +183,7 @@ fn render_map_tiles(
                     } else {
                         // 타일 ID가 시트 범위를 벗어나면 색상으로 폴백
                         if x == 0 && y == 0 {
-                            eprintln!("[MapRenderer] 타일 ID {} → rect 계산 실패 (범위 밖), 색상 폴백", tile_id);
+                             eprintln!("[MapRenderer] 타일 ID {} → rect 계산 실패 (범위 밖), 색상 폴백", tile_id);
                         }
                         fallback_color_sprite(tile_id, color_mask)
                     }
@@ -199,6 +200,7 @@ fn render_map_tiles(
                         world_y + TILE_HEIGHT / 2.0,
                         0.0,
                     )),
+                    crate::components::MapEntity,
                 ));
             }
         }

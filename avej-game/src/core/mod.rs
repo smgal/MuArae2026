@@ -31,6 +31,7 @@ impl Plugin for GamePlugin {
             .insert_resource(ActiveEvents::default())
             .insert_resource(TimeEvents::default())
             .insert_resource(crate::resources::ItemRegistry::default())
+            .insert_resource(crate::resources::MapTransition::default())
             .add_systems(Startup, (load_tile_sheet, setup_map_system, crate::resources::item_registry::load_item_registry_system).chain())
             .add_systems(
                 Update,
@@ -45,6 +46,8 @@ impl Plugin for GamePlugin {
                     check_time_event_system,
                     crate::systems::inventory::inventory_system,
                     crate::ui::inventory::inventory_ui_system,
+                    crate::systems::map_transition::map_transition_system,
+                    crate::systems::map_transition::check_portal_system,
                 ),
             );
             

@@ -18,3 +18,6 @@ pub use dialogue_state::DialogueState;
 pub use screen_color::{ScreenColorMask, ScreenColor};
 pub use talk_data::{get_talk_response, KEYWORD_BYE, KEYWORD_GREETING};
 pub use item_registry::{ItemRegistry, ItemInfo};
+
+pub mod map_transition;
+pub use map_transition::MapTransition;

@@ -1,5 +1,9 @@
 use bevy::prelude::*;
 
+/// 맵에 종속된 엔티티 (전환 시 삭제됨)
+#[derive(Component)]
+pub struct MapEntity;
+
 /// 아이템 정보 구조체
 /// 게임 내 아이템의 기본 데이터 (ID 및 보조 속성)
 #[derive(Clone, Copy, Debug, PartialEq)]
