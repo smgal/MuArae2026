@@ -6,6 +6,7 @@ use crate::components::{Player, FocusCache, FocusType};
 pub fn action_key_system(
     keyboard: Res<ButtonInput<KeyCode>>,
     cache: Res<FocusCache>,
+
 ) {
     if !keyboard.just_pressed(KeyCode::KeyA) {
         return;

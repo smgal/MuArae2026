@@ -23,42 +23,33 @@ pub fn setup_map_system(
     tile_sheet: Option<Res<TileSheet>>,
     images: Res<Assets<Image>>,
     screen_color: Res<ScreenColorMask>,
+    map_data: Res<MapData>,
 ) {
-    // 맵 데이터 로드
-    match crate::systems::map_loader::load_map(1) {
-        Ok(map_data) => {
-            // 맵 데이터를 리소스로 등록
-            commands.insert_resource(map_data.clone());
-            
-            // 카메라 설정 (초기 위치는 맵 중앙, 이후 플레이어를 추적)
-            let map_width = map_data.width as f32 * TILE_WIDTH;
-            let map_height = map_data.height as f32 * TILE_HEIGHT;
-            commands.spawn((
-                Camera2d,
-                crate::components::MainCamera,
-                Transform::from_translation(Vec3::new(
-                    map_width / 2.0,
-                    map_height / 2.0,
-                    1000.0, // 카메라 Z 위치
-                )),
-            ));
-            
-            // 타일맵 렌더링 (텍스처 아틀라스 사용, 없으면 색상으로 폴백. 원본 g_colorMask 적용)
-            render_map_tiles(&mut commands, &map_data, tile_sheet.as_deref(), &images, screen_color.color);
-            
-            // 플레이어 스폰 (맵 데이터 로드 후 실행)
-            spawn_player(&mut commands, &map_data);
-            // NPC 스폰 (맵 데이터의 npcs 리스트 기준)
-            spawn_npcs(&mut commands, &map_data);
-            
-            // 렌더링 상태 리소스 추가 (향후 사용 예정)
-            commands.insert_resource(MapRenderState::default());
-        }
-        Err(e) => {
-            eprintln!("맵 로드 실패: {:?}", e);
-            eprintln!("맵 파일 경로를 확인하세요: assets/maps/map01.json");
-        }
-    }
+    // MapData는 이미 setup_initial_map_exclusive에서 채워졌음
+    
+    // 카메라 설정 (초기 위치는 맵 중앙, 이후 플레이어를 추적)
+    let map_width = map_data.width as f32 * TILE_WIDTH;
+    let map_height = map_data.height as f32 * TILE_HEIGHT;
+    commands.spawn((
+        Camera2d,
+        crate::components::MainCamera,
+        Transform::from_translation(Vec3::new(
+            map_width / 2.0,
+            map_height / 2.0,
+            1000.0, // 카메라 Z 위치
+        )),
+    ));
+    
+    // 타일맵 렌더링 (텍스처 아틀라스 사용, 없으면 색상으로 폴백. 원본 g_colorMask 적용)
+    render_map_tiles(&mut commands, &map_data, tile_sheet.as_deref(), &images, screen_color.color);
+    
+    // 플레이어 스폰 (맵 데이터 로드 후 실행)
+    spawn_player(&mut commands, &map_data);
+    // NPC 스폰 (맵 데이터의 npcs 리스트 기준)
+    spawn_npcs(&mut commands, &map_data);
+    
+    // 렌더링 상태 리소스 추가 (향후 사용 예정)
+    commands.insert_resource(MapRenderState::default());
 }
 
 /// 플레이어 스폰 함수
@@ -67,8 +58,8 @@ pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
     use crate::systems::player_sprite::PlayerSpriteAnimation;
     
     // 플레이어 시작 위치 (맵 중앙)
-    let start_x = map_data.width / 2 - 25;
-    let start_y = map_data.height / 2 + 6;
+    let start_x = map_data.width / 2;
+    let start_y = map_data.height / 2;
     
     // Y축 변환: 맵 데이터 Y를 Bevy 월드 좌표로 변환
     let world_x = start_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;

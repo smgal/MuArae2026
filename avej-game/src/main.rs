@@ -6,6 +6,7 @@ mod components;
 mod resources;
 mod utils;
 mod ui;
+pub mod maps;
 
 use core::GamePlugin;
 

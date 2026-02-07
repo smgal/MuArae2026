@@ -12,7 +12,8 @@ impl ConsoleLog {
     }
 
     pub fn add_message(&mut self, msg: String) {
-        self.messages.push(msg);
+        self.messages.push(msg.clone());
+        println!("[CONSOLE] {}", msg);
         // 최대 메시지 개수 제한 (예: 100개)
         if self.messages.len() > 100 {
             self.messages.remove(0);

@@ -47,7 +47,7 @@ pub struct NPCSpawn {
 }
 
 /// 맵 데이터
-#[derive(Debug, Clone, Serialize, Deserialize, Resource)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, Resource)]
 pub struct MapData {
     /// 맵 ID
     pub map_id: u32,

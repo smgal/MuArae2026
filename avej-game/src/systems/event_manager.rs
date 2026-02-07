@@ -160,6 +160,13 @@ pub fn process_open_event_system(
                         event_flags.set_flag(flag, true);
                     }
                     
+                    // Emit MapExecutionEvent (Open) - if needed to trigger script
+                    // Usually Open event just toggles door, but script might have extra logic
+                    // Currently finding event again to get ID is hard here as we iterated.
+                    // But we iterated `events`. 
+                    // Let's defer this or assume Open is purely mechanical for now.
+                    // Actually, map01.json has Open events.
+                    
                     println!("[EVT][OPEN] 타일 ({}, {}) {} -> {}", 
                         faced_tile_x, faced_tile_y, current_tile_id, new_tile_id);
                 }
@@ -235,7 +242,6 @@ pub fn process_read_event_system(
         if let Some(event) = query_read_event(&map_data, faced_tile_x, faced_tile_y, &event_flags) {
             // 이벤트 프로시저 호출 (향후 구현)
             // 현재는 디버그 출력만
-            println!("[EVT][READ] ID={}, 위치=({}, {})", event.id, faced_tile_x, faced_tile_y);
             
             // 향후: 게임 모드를 ReadBook 모드로 변경하고 텍스트 표시
             // 예: 게임 상태를 ReadBook으로 변경, 텍스트 UI 표시

@@ -34,11 +34,16 @@ impl Plugin for GamePlugin {
             .insert_resource(crate::resources::ItemRegistry::default())
             .insert_resource(crate::resources::MapTransition::default())
             .insert_resource(crate::components::FocusCache::default())
+            .insert_resource(crate::maps::CurrentMapScript::default())
+            // Event registration disabled due to Bevy version compatibility
+            // .add_event::<crate::maps::MapExecutionEvent>()
+            // .add_event::<crate::maps::MapTalkEvent>()
             .add_systems(Startup, (
                 load_tile_sheet, 
-                setup_map_system, 
                 crate::resources::item_registry::load_item_registry_system,
-                crate::ui::setup_ui_layout_system
+                crate::ui::setup_ui_layout_system,
+                crate::maps::setup_initial_map_exclusive,
+                setup_map_system,
             ).chain())
             .add_systems(FixedUpdate, player_input_system)
             .add_systems(
@@ -59,7 +64,7 @@ impl Plugin for GamePlugin {
                     crate::systems::inventory::inventory_system,
                     crate::ui::inventory::inventory_ui_system,
                     crate::ui::update_camera_viewport,
-                    crate::systems::map_transition::map_transition_system,
+                    // crate::systems::map_transition::map_transition_system, // TODO: Update to use map scripts
                     crate::systems::save_load_system::restore_loaded_data_system,
                     crate::systems::save_load_system::save_game_system,
                     crate::systems::save_load_system::load_game_system,
@@ -95,7 +100,8 @@ impl Plugin for GamePlugin {
                     crate::ui::status::status_update_system,
                     crate::ui::input::input_ui_system,
                 )
-            );
+            )
+            .add_systems(Update, crate::maps::handle_map_events_exclusive);
             
         app.insert_resource(crate::systems::inventory::InventoryActionQueue::default())
            .insert_resource(crate::ui::ConsoleLog::new());

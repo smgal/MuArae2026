@@ -25,6 +25,20 @@ const
 		'          '
 	);
 
+	MAP_DATA_02W: array[0..9] of widestring =
+	(
+		'▤▤▤▤▤▤▤▤▤▤',
+		'▤◇　●●▤◎◎◎▤',
+		'▤　　　　▤　　　▤',
+		'▤●　　　▤▤◈▤▤',
+		'▤　　　　　　　　▤',
+		'▤　　　　　　　△▤',
+		'▤　　　　　　　　▤',
+		'▤┌│┐　　　　　▤',
+		'▤▤▤▤▤▤▤＊▤▤',
+		'　　　　　　　　　　'
+	);
+
 	MAP_EVENT_02: array[0..6] of TMapEventDesc =
 	(
 		(pos: (x: 7; y: 2); eventType: etOn; id: 1; flag: 1),
