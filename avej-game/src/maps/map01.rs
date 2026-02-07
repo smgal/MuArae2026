@@ -217,29 +217,121 @@ impl MapScript for Map01Script {
     }
 
     fn on_event(&mut self, world: &mut World, event_type: EventType, event_id: i32) {
-        // Handle Map Events
-        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-            console.add_message(format!("[Map01] Event {:?} ID: {}", event_type, event_id));
-        }
+        match event_type {
+            EventType::On => {
+                let message = match event_id {
+                    1 => "401호인가? ...",
+                    2 => "402호인가? ...",
+                    3 => "403호인가? ...",
+                    4 => "404호인가? ...",
+                    5 => "... 빨리 집에 들어가서 쉬어야겠다.",
+                    6 => "405호, ...",
+                    7 => "[도움말] 'A' 키를 누르면 검색이나 대화를 할 수 있습니다.",
+                    8 => "[도움말] 'S', 'R' 키로도 행동이 가능합니다.",
+                    9 => {
+                        // Warp to Room 404 (Map 02)
+                        // TODO: Implement map transition
+                        "안으로 들어갑니다... (Map 02로 이동 예정)"
+                    }
+                    _ => return,
+                };
+                
+                if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    console.add_message(message.to_string());
+                }
+            }
+            EventType::Read | EventType::ReadQuery => {
+                let message = match event_id {
+                    1 => "문 앞에는 401호라고 적혀있다.",
+                    2 => "문 앞에는 402호라고 적혀있다.",
+                    3 => "403호",
+                    4 => "404호",
+                    5 => "405호",
+                    _ => return,
+                };
+                
+                if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    console.add_message(message.to_string());
+                }
+            }
+            EventType::Search | EventType::SearchQuery => {
+                if event_id == 1 {
+                    // Search cabinet for key
+                    let mut has_key = false;
+                    if let Some(inventory) = world.query::<&crate::components::Inventory>().iter(world).next() {
+                        if inventory.has_item(1) {
+                            has_key = true;
+                        }
+                    }
+                    
+                    if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                        if !has_key {
+                            console.add_message("수납장 안에서 낡은 열쇠를 발견했습니다!".to_string());
+                            // Add item to inventory
+                            if let Some(mut action_queue) = world.get_resource_mut::<crate::systems::inventory::InventoryActionQueue>() {
+                                action_queue.push(crate::systems::inventory::InventoryAction::AddItem(
+                                    crate::components::Item::new(1, 0, 0)
+                                ));
+                            }
+                        } else {
+                            console.add_message("수납장 안에는 아무것도 없습니다.".to_string());
+                        }
+                    }
+                }
+            }
+            EventType::Open => {
+                let mut should_toggle = false;
+                let mut toggle_pos = None;
+                
+                let message = match event_id {
+                    1 | 2 | 3 | 5 => "문이 굳게 잠겨있다.",
+                    4 => {
+                        // My room door (404). Check for key.
+                        let mut has_key = false;
+                        if let Some(inventory) = world.query::<&crate::components::Inventory>().iter(world).next() {
+                            if inventory.has_item(1) {
+                                has_key = true;
+                            }
+                        }
+                        
+                        if has_key {
+                            should_toggle = true;
+                            toggle_pos = Some((7, 10));
+                            "열쇠를 사용하여 문을 열었습니다."
+                        } else {
+                            "문이 잠겨있다. 열쇠가 필요할 것 같다."
+                        }
+                    }
+                    6 => "계단이다. 위로 올라갈 수 있을 것 같다.",
+                    _ => return,
+                };
+                
+                if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    console.add_message(message.to_string());
+                }
 
-        // Specific Logic for Map01 Events can go here (Search, Open, etc)
+                if should_toggle {
+                    if let Some((tx, ty)) = toggle_pos {
+                        if let Some(mut map_data) = world.get_resource_mut::<MapData>() {
+                            if let Some(current_tile) = map_data.get_tile(tx, ty) {
+                                // Simple toggle logic: OBJ_DOOR_NAMED_CLOSE (42) <-> OBJ_DOOR_NAMED_OPEN (43)
+                                // or general door toggle tile_id ^ 1
+                                map_data.set_tile(tx, ty, current_tile ^ 1);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     fn on_talk(&mut self, _world: &mut World, npc_id: i32, question: &str) -> Option<String> {
-        // Porting TalkData01 logic
-        // Simple keyword matching for now
-        
         let keyword = question.trim();
-
-        // NPC 1: Helper 1
-        // NPC 2: Helper 2
-        // Based on map01.json, "도움맨1" is at (4,20) - check ID?
-        // Usually NPC IDs are assigned sequentially or by map data order.
-        // Assuming passed npc_id matches map data index or ID.
 
         // Common keywords
         if keyword == "안녕" || keyword == "hello" || keyword == "hi" {
-             return Some(format!("NPC {}: 반가워!", npc_id));
+             return Some("반가워! 무엇을 도와줄까?".to_string());
         }
         
         if keyword == "이름" || keyword == "name" {
@@ -248,6 +340,10 @@ impl MapScript for Map01Script {
             } else if npc_id == 2 {
                 return Some("나는 도움맨2라고 해.".to_string());
             }
+        }
+
+        if keyword == "열쇠" || keyword == "key" {
+            return Some("열쇠는 복도 끝 수납장에 있을 거야.".to_string());
         }
 
         None

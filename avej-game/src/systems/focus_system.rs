@@ -99,6 +99,16 @@ pub fn focus_detection_system(
                         println!("[EVT][TALK] ID {} at ({}, {})", nid, final_x, final_y);
                     }
                 }
+                FocusType::Action => {
+                    if let Some(eid) = event_id {
+                        println!("[EVT][ACTN] ID {} at ({}, {})", eid, final_x, final_y);
+                    }
+                }
+                FocusType::Open => {
+                    if let Some(eid) = event_id {
+                        println!("[EVT][OPEN] ID {} at ({}, {})", eid, final_x, final_y);
+                    }
+                }
                 _ => {}
             }
             
@@ -132,7 +142,7 @@ fn check_focus_at_tile_with_details(
         }
     }
     
-    // 우선순위 2 & 3: Search, Look (이벤트)
+    // 우선순위 2 & 3 & 4: Search, Look, Action (이벤트)
     for event in &map_data.events {
         if event.pos.0 == tile_x && event.pos.1 == tile_y {
             use crate::resources::EventType;
@@ -145,6 +155,16 @@ fn check_focus_at_tile_with_details(
             // Look (Read)
             if matches!(event.event_type, EventType::Read) {
                 return Some((FocusType::Look, Some(event.id), None));
+            }
+
+            // Action
+            if matches!(event.event_type, EventType::Action) {
+                return Some((FocusType::Action, Some(event.id), None));
+            }
+            
+            // Open
+            if matches!(event.event_type, EventType::Open) {
+                return Some((FocusType::Open, Some(event.id), None));
             }
         }
     }

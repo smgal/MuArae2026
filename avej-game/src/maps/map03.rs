@@ -70,14 +70,41 @@ impl MapScript for Map03Script {
             map_data.width = width as u32;
             map_data.height = height as u32;
         }
+
+        // Register initial time event for intro
+        if let Some(mut time_events) = world.get_resource_mut::<crate::resources::time_events::TimeEvents>() {
+            time_events.register(60, 1);
+        }
+
         if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
             console.add_message("System: Map03 (Desert) Loaded.".to_string());
+            console.add_message("나지막한 구릉이 이어지는 사막이다. ... 어디선가 구슬픈 모랫바람 소리가 들려온다.".to_string());
         }
     }
 
     fn on_event(&mut self, world: &mut World, event_type: EventType, event_id: i32) {
-        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-            console.add_message(format!("[Map03] Event {:?} ID: {}", event_type, event_id));
+        match event_type {
+            EventType::On => {
+               // Initial description is in on_load or can be here
+            }
+            EventType::Action => {
+                if event_id == 1 {
+                    // Changing channels / Warp back
+                    if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                        console.add_message("리모콘의 채널을 돌렸다. ... 지지지직 ...!!!".to_string());
+                        console.add_message("System: 원래 세계로 돌아갑니다... (Map 02로 이동 예정)".to_string());
+                    }
+                    // TODO: Implement map transition back to Map 02
+                }
+            }
+            EventType::Time => {
+                if event_id == 1 {
+                    if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                        console.add_message("플레이어: \"... 여기는...?\"".to_string());
+                    }
+                }
+            }
+            _ => {}
         }
     }
 

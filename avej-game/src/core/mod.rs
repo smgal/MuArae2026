@@ -14,7 +14,6 @@ use crate::resources::{EventFlags, ActiveEvents, ScreenColorMask};
 use crate::resources::time_events::TimeEvents;
 use crate::systems::{
     camera::camera_follow_player_system,
-    event_manager::{process_on_event_system, process_open_event_system, check_time_event_system},
     map_renderer::setup_map_system,
     npc_sprite::update_npc_sprite_system,
     player_movement::player_input_system,
@@ -35,9 +34,6 @@ impl Plugin for GamePlugin {
             .insert_resource(crate::resources::MapTransition::default())
             .insert_resource(crate::components::FocusCache::default())
             .insert_resource(crate::maps::CurrentMapScript::default())
-            // Event registration disabled due to Bevy version compatibility
-            // .add_event::<crate::maps::MapExecutionEvent>()
-            // .add_event::<crate::maps::MapTalkEvent>()
             .add_systems(Startup, (
                 load_tile_sheet, 
                 crate::resources::item_registry::load_item_registry_system,
@@ -49,13 +45,9 @@ impl Plugin for GamePlugin {
             .add_systems(
                 Update,
                 (
-
                     camera_follow_player_system,
                     update_player_sprite_system,
                     update_npc_sprite_system,
-                    process_on_event_system,
-                    process_open_event_system,
-                    check_time_event_system,
                 ),
             )
             .add_systems(
@@ -64,7 +56,6 @@ impl Plugin for GamePlugin {
                     crate::systems::inventory::inventory_system,
                     crate::ui::inventory::inventory_ui_system,
                     crate::ui::update_camera_viewport,
-                    // crate::systems::map_transition::map_transition_system, // TODO: Update to use map scripts
                     crate::systems::save_load_system::restore_loaded_data_system,
                     crate::systems::save_load_system::save_game_system,
                     crate::systems::save_load_system::load_game_system,
@@ -79,13 +70,6 @@ impl Plugin for GamePlugin {
             .add_systems(
                 Update,
                 (
-                    crate::systems::event_manager::process_on_event_system,
-                    crate::systems::event_manager::process_open_event_system,
-                    crate::systems::event_manager::process_read_event_system,
-                    crate::systems::event_manager::process_search_event_system,
-                    crate::systems::event_manager::check_time_event_system,
-                    // crate::systems::movement::movement_system, // Missing or unused
-
                     crate::systems::collision::player_collision_system,
                     crate::systems::player_sprite::update_player_sprite_system,
                 )
@@ -93,15 +77,13 @@ impl Plugin for GamePlugin {
             .add_systems(
                 Update,
                 (
-                    // crate::systems::debug::debug_system, // Missing
-                    crate::systems::action_system::action_key_system,
                     crate::ui::console::console_update_system,
                     crate::ui::console::test_log_system,
                     crate::ui::status::status_update_system,
                     crate::ui::input::input_ui_system,
                 )
             )
-            .add_systems(Update, crate::maps::handle_map_events_exclusive);
+            .add_systems(Update, crate::maps::handle_map_triggers_exclusive);
             
         app.insert_resource(crate::systems::inventory::InventoryActionQueue::default())
            .insert_resource(crate::ui::ConsoleLog::new());

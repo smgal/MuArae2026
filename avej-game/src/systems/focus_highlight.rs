@@ -26,7 +26,7 @@ pub fn focus_highlight_system(
         
         // 색상 결정
         let color = match focus.focus_type {
-            FocusType::Look | FocusType::Search => Color::srgb(1.0, 1.0, 0.0), // Yellow
+            FocusType::Look | FocusType::Search | FocusType::Action | FocusType::Open => Color::srgb(1.0, 1.0, 0.0), // Yellow
             FocusType::Talk => Color::srgb(0.3, 0.5, 1.0), // Blue
             FocusType::None => return,
         };

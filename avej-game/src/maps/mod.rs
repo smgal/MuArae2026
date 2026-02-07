@@ -71,55 +71,103 @@ pub fn setup_initial_map_exclusive(world: &mut World) {
     }
 }
 
-/// Event triggered when a map event (Open, Search, etc) occurs.
-#[derive(Event)]
-pub struct MapExecutionEvent {
-    pub event_type: EventType,
-    pub event_id: i32,
-}
-
-/// Event triggered when player talks to an NPC.
-#[derive(Event)]
-pub struct MapTalkEvent {
-    pub npc_id: i32,
-    pub text: String,
-}
-
-/// System to handle map events by delegating to the current map script.
+/// System to handle map triggers (On, Action, Search, etc) by delegating to the current map script.
 /// This must be an exclusive system to allow &mut World access for the script.
-pub fn handle_map_events_exclusive(world: &mut World) {
-    // 1. Collect MapExecutionEvents
-    // Events type is currently missing in this environment.
-    // Logic disabled temporarily to allow compilation.
-    /*
-    let mut execution_events = Vec::new();
-    world.resource_scope(|_world, mut events: Mut<Events<MapExecutionEvent>>| {
-        for event in events.drain() {
-            execution_events.push(event);
-        }
-    });
+pub fn handle_map_triggers_exclusive(world: &mut World) {
+    use crate::resources::map_data::EventType;
+    use crate::components::TilePosition;
+    
+    // 1. Collect triggers
+    let mut triggers = Vec::new();
+    let mut talk_trigger = None;
 
-    // 2. Collect MapTalkEvents
-    let mut talk_events = Vec::new();
-    world.resource_scope(|_world, mut events: Mut<Events<MapTalkEvent>>| {
-        for event in events.drain() {
-            talk_events.push(event);
-        }
-    });
+    // --- On Trigger ---
+    let mut player_pos = None;
+    if let Some(mut query) = world.query_filtered::<&TilePosition, With<crate::components::Player>>().iter(world).next() {
+        player_pos = Some((query.x, query.y));
+    }
 
-    // 3. Delegate to Script
-    if !execution_events.is_empty() || !talk_events.is_empty() {
+    if let Some((px, py)) = player_pos {
+        static mut LAST_POS: Option<(u32, u32)> = None;
+        let pos_changed = unsafe { LAST_POS != Some((px, py)) };
+        
+        if pos_changed {
+            if let Some(map_data) = world.get_resource::<crate::resources::MapData>() {
+                for event in &map_data.events {
+                    if event.pos.0 == px && event.pos.1 == py && event.event_type == EventType::On {
+                        triggers.push((EventType::On, event.id));
+                    }
+                }
+            }
+            unsafe { LAST_POS = Some((px, py)); }
+        }
+    }
+
+    // --- Input Triggers (Action, Search, Read) ---
+    let keyboard = world.get_resource::<ButtonInput<KeyCode>>().unwrap();
+    let focus_cache = world.get_resource::<crate::components::FocusCache>().unwrap();
+    
+    // Check if we have a valid focus type (not None)
+    if focus_cache.focus_type != crate::components::FocusType::None {
+        let mut trigger_type = None;
+        
+        if keyboard.just_pressed(KeyCode::KeyA) || keyboard.just_pressed(KeyCode::Enter) || keyboard.just_pressed(KeyCode::Space) {
+            match focus_cache.focus_type {
+                crate::components::FocusType::Action => trigger_type = Some(EventType::Action),
+                crate::components::FocusType::Open => trigger_type = Some(EventType::Open),
+                crate::components::FocusType::Talk => {
+                    if let Some(npc_id) = focus_cache.npc_id {
+                        // Use npc_id from cache directly
+                        talk_trigger = Some((npc_id as i32, "GREETING".to_string()));
+                    }
+                }
+                _ => {}
+            }
+        } else if keyboard.just_pressed(KeyCode::KeyS) {
+            if focus_cache.focus_type == crate::components::FocusType::Search {
+                trigger_type = Some(EventType::Search);
+            }
+        } else if keyboard.just_pressed(KeyCode::KeyR) {
+            if focus_cache.focus_type == crate::components::FocusType::Look {
+                trigger_type = Some(EventType::Read);
+            }
+        }
+
+        if let Some(tt) = trigger_type {
+            if let Some(eid) = focus_cache.event_id {
+                triggers.push((tt, eid));
+            }
+        }
+    }
+
+    // --- Time Triggers ---
+    // Extract delta_secs before mutable borrow
+    let delta_secs = world.get_resource::<Time>().unwrap().delta_secs();
+    let delta_ticks = (delta_secs * 20.0) as u64;
+    
+    if let Some(mut time_events) = world.get_resource_mut::<crate::resources::time_events::TimeEvents>() {
+        // Increment ticks based on time delta (approx 20 ticks per second)
+        for _ in 0..delta_ticks {
+            time_events.increment_tick();
+        }
+
+        let processed = time_events.check();
+        for eid in processed {
+            triggers.push((EventType::Time, eid));
+        }
+    }
+
+    // 2. Execute triggers
+    if !triggers.is_empty() || talk_trigger.is_some() {
         world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
             let script = &mut script_res.0;
             
-            for event in execution_events {
-                script.on_event(world, event.event_type, event.event_id);
+            for (etype, eid) in triggers {
+                script.on_event(world, etype, eid);
             }
             
-            for event in talk_events {
-                if let Some(response) = script.on_talk(world, event.npc_id, &event.text) {
-                    // Handle response (show dialog UI)
-                    // For now, print to console
+            if let Some((npc_id, text)) = talk_trigger {
+                if let Some(response) = script.on_talk(world, npc_id as i32, &text) {
                      if let Some(mut console) = world.get_resource_mut::<crate::ui::ConsoleLog>() {
                         console.add_message(format!("NPC: {}", response));
                     }
@@ -127,6 +175,5 @@ pub fn handle_map_events_exclusive(world: &mut World) {
             }
         });
     }
-    */
 }
 

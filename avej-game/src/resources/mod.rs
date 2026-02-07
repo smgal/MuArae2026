@@ -13,14 +13,14 @@ pub mod item_registry;
 #[allow(unused_imports)]
 pub use map_data::{MapData, MapEvent, NPCSpawn, EventType, TileId};
 pub use event_state::{EventFlags, ActiveEvents};
-pub use time_events::{TimeEvents, TimeEvent};
-pub use dialogue_state::DialogueState;
-pub use screen_color::{ScreenColorMask, ScreenColor};
-pub use talk_data::{get_talk_response, KEYWORD_BYE, KEYWORD_GREETING};
-pub use item_registry::{ItemRegistry, ItemInfo};
+pub use time_events::TimeEvents;
+// pub use dialogue_state::DialogueState; // Unused
+pub use screen_color::ScreenColorMask;
+// pub use talk_data::{get_talk_response, KEYWORD_BYE, KEYWORD_GREETING}; // Unused
+pub use item_registry::ItemRegistry;
 
 pub mod map_transition;
 pub mod save_data;
 
 pub use map_transition::MapTransition;
-pub use save_data::SaveData;
+// pub use save_data::SaveData; // Unused
