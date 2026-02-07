@@ -4,6 +4,7 @@ use bevy::prelude::*;
 #[derive(Component)]
 pub struct Player {
     pub name: String,
+    pub movement_accumulator: Vec2, // For pixel-perfect movement
 }
 
 /// 위치 컴포넌트 (Bevy의 Transform을 사용하지만, 타일 좌표도 추적)
@@ -59,12 +60,12 @@ impl Direction {
 }
 
 /// 입력 방향 (키보드 입력 기준, 충돌 무관)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Component)]
-pub struct InputDirection(pub Direction);
+#[derive(Debug, Clone, Copy, PartialEq, Component)]
+pub struct InputDirection(pub Vec2);
 
 impl Default for InputDirection {
     fn default() -> Self {
-        InputDirection(Direction::Down)
+        InputDirection(Vec2::new(0.0, -1.0)) // Down
     }
 }
 

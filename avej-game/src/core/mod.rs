@@ -32,11 +32,17 @@ impl Plugin for GamePlugin {
             .insert_resource(crate::resources::ItemRegistry::default())
             .insert_resource(crate::resources::MapTransition::default())
             .insert_resource(crate::components::FocusCache::default())
-            .add_systems(Startup, (load_tile_sheet, setup_map_system, crate::resources::item_registry::load_item_registry_system).chain())
+            .add_systems(Startup, (
+                load_tile_sheet, 
+                setup_map_system, 
+                crate::resources::item_registry::load_item_registry_system,
+                crate::ui::setup_ui_layout_system
+            ).chain())
+            .add_systems(FixedUpdate, player_input_system)
             .add_systems(
                 Update,
                 (
-                    player_input_system,
+
                     camera_follow_player_system,
                     update_player_sprite_system,
                     update_npc_sprite_system,
@@ -50,21 +56,46 @@ impl Plugin for GamePlugin {
                 (
                     crate::systems::inventory::inventory_system,
                     crate::ui::inventory::inventory_ui_system,
+                    crate::ui::update_camera_viewport,
                     crate::systems::map_transition::map_transition_system,
                     crate::systems::save_load_system::restore_loaded_data_system,
                     crate::systems::save_load_system::save_game_system,
                     crate::systems::save_load_system::load_game_system,
-                    crate::systems::player_sprite::update_player_sprite_system,
                     crate::systems::npc_sprite::update_npc_sprite_system,
                     crate::systems::shadow::shadow_casting_system,
                     crate::systems::visibility::visibility_system,
                     crate::systems::tile_animation::tile_animation_system,
                     crate::systems::focus_system::focus_detection_system,
                     crate::systems::focus_highlight::focus_highlight_system,
+                )
+            )
+            .add_systems(
+                Update,
+                (
+                    crate::systems::event_manager::process_on_event_system,
+                    crate::systems::event_manager::process_open_event_system,
+                    crate::systems::event_manager::process_read_event_system,
+                    crate::systems::event_manager::process_search_event_system,
+                    crate::systems::event_manager::check_time_event_system,
+                    // crate::systems::movement::movement_system, // Missing or unused
+
+                    crate::systems::collision::player_collision_system,
+                    crate::systems::player_sprite::update_player_sprite_system,
+                )
+            )
+            .add_systems(
+                Update,
+                (
+                    // crate::systems::debug::debug_system, // Missing
                     crate::systems::action_system::action_key_system,
-                ),
+                    crate::ui::console::console_update_system,
+                    crate::ui::console::test_log_system,
+                    crate::ui::status::status_update_system,
+                    crate::ui::input::input_ui_system,
+                )
             );
             
-        app.insert_resource(crate::systems::inventory::InventoryActionQueue::default());
+        app.insert_resource(crate::systems::inventory::InventoryActionQueue::default())
+           .insert_resource(crate::ui::ConsoleLog::new());
     }
 }

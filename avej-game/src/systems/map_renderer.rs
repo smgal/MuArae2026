@@ -35,6 +35,7 @@ pub fn setup_map_system(
             let map_height = map_data.height as f32 * TILE_HEIGHT;
             commands.spawn((
                 Camera2d,
+                crate::components::MainCamera,
                 Transform::from_translation(Vec3::new(
                     map_width / 2.0,
                     map_height / 2.0,
@@ -77,6 +78,7 @@ pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
     commands.spawn((
         Player {
             name: "Player".to_string(),
+            movement_accumulator: Vec2::ZERO,
         },
         TilePosition {
             x: start_x,
@@ -91,6 +93,18 @@ pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
             ..default()
         },
         Transform::from_translation(Vec3::new(world_x, world_y, 1.0)),
+        crate::components::PlayerAbility {
+            strength: 10,
+            intelligence: 10,
+            dexterity: 10,
+            charisma: 10,
+            luck: 10,
+        },
+        crate::components::PlayerParameter {
+            hp: 100,
+            mp: 50,
+            gold: 0,
+        },
         crate::components::Inventory::default(),
     ));
     

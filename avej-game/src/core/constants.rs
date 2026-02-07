@@ -14,4 +14,4 @@ pub const SCREEN_HEIGHT: u32 = 600;
 
 // 플레이어 이동 속도
 #[allow(dead_code)]
-pub const PLAYER_MOVE_SPEED: f32 = 100.0;
+pub const PLAYER_MOVE_SPEED: f32 = 120.0; // 60 FPS * 2 pixels/frame = 120.0

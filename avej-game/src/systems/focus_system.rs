@@ -24,24 +24,40 @@ pub fn focus_detection_system(
         return;
     };
     
-    // Phase 1: InputDirection으로 타겟 계산
-    let (dx, dy) = input_dir.0.to_delta();
+    // Phase 1: InputDirection Check (Supports Diagonal)
+    // InputDirection is Vec2 (e.g., (1.0, 1.0) for Up-Right)
+    // Bevy World Y+ is Up, but Tile Map Y+ is Down.
+    // So Input Y+ means Tile Y- (Decrease index).
+    let dx = input_dir.0.x as i32;
+    let dy = -input_dir.0.y as i32; // Invert Y for tile coordinates
+
     let target_x = (player_tile.x as i32 + dx).max(0) as u32;
     let target_y = (player_tile.y as i32 + dy).max(0) as u32;
     
     let mut final_target = None;
     
-    // 맵 범위 체크
+    // Check direct input target (Diagonal or Cardinal)
     if target_x < map_data.width && target_y < map_data.height {
-        final_target = Some((target_x, target_y));
-    } else {
-        // Phase 2: Direction으로 타겟 계산 (Phase 1 범위 밖)
+        // If there's something here, focus it.
+        if check_focus_at_tile_with_details(target_x, target_y, &npc_query, &map_data).is_some() {
+            final_target = Some((target_x, target_y));
+        }
+    }
+
+    // Phase 2: Fallback to Face Direction (Cardinal)
+    // If no target found at direct input (e.g. diagonal empty), try the cardinal direction the player is facing.
+    if final_target.is_none() {
         let (dx2, dy2) = movement_dir.to_delta();
         let target_x2 = (player_tile.x as i32 + dx2).max(0) as u32;
         let target_y2 = (player_tile.y as i32 + dy2).max(0) as u32;
         
         if target_x2 < map_data.width && target_y2 < map_data.height {
-            final_target = Some((target_x2, target_y2));
+             // Just set it as target, validation happens later or we accept empty focus?
+             // Usually we only focus if there is something. 
+             // But valid tile should be focused if it's "selectable"? 
+             // Existing code set final_target if valid pos. 
+             // Let's trigger check loop below to see if it's a valid event.
+             final_target = Some((target_x2, target_y2));
         }
     }
     

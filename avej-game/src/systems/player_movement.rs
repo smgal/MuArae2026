@@ -10,7 +10,7 @@ use crate::systems::collision::{check_moveable_rect_with_npcs, world_to_tile};
 pub fn player_input_system(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     map_data: Res<MapData>,
-    mut query: Query<(&mut Transform, &mut TilePosition, &mut Direction, &mut crate::components::InputDirection), With<Player>>,
+    mut query: Query<(&mut Transform, &mut TilePosition, &mut Direction, &mut crate::components::InputDirection, &mut Player)>,
     npc_query: Query<&TilePosition, (With<crate::components::Npc>, Without<Player>)>,
     time: Res<Time>,
 ) {
@@ -19,39 +19,55 @@ pub fn player_input_system(
         .map(|pos| (pos.x, pos.y))
         .collect();
 
-    for (mut transform, mut tile_pos, mut direction, mut input_direction) in query.iter_mut() {
+    for (mut transform, mut tile_pos, mut direction, mut input_direction, mut player) in query.iter_mut() {
         let mut move_direction = Vec2::ZERO;
         let mut has_input = false;
 
+        // Reset input direction for this frame if we are going to calculate it fresh?
+        // Actually, we want to capture the "pressed" state.
+        // Let's calculate the raw input vector.
+        let mut raw_input = Vec2::ZERO;
+
         if keyboard_input.pressed(KeyCode::ArrowUp) {
             move_direction.y += 1.0;
-            input_direction.0 = Direction::Up;
+            raw_input.y += 1.0;
             has_input = true;
         }
         if keyboard_input.pressed(KeyCode::ArrowDown) {
             move_direction.y -= 1.0;
-            input_direction.0 = Direction::Down;
+            raw_input.y -= 1.0;
             has_input = true;
         }
         if keyboard_input.pressed(KeyCode::ArrowLeft) {
             move_direction.x -= 1.0;
-            input_direction.0 = Direction::Left;
+            raw_input.x -= 1.0;
             has_input = true;
         }
         if keyboard_input.pressed(KeyCode::ArrowRight) {
             move_direction.x += 1.0;
-            input_direction.0 = Direction::Right;
+            raw_input.x += 1.0;
             has_input = true;
+        }
+
+        if has_input {
+            // Store raw input vector (e.g., (1, 1) for diagonal)
+            input_direction.0 = raw_input;
         }
 
         if move_direction.length() <= 0.0 {
             continue;
         }
 
-        let normalized = move_direction.normalize();
-        let movement = normalized * PLAYER_MOVE_SPEED * time.delta_secs();
+        // FixedUpdate ensures delta_secs is 1/60.
+        // Speed 120 * 1/60 = 2.0 pixels per frame exactly.
         
-        // Sliding Logic: Check X and Y independently
+        let movement = if move_direction.length() > 0.0 {
+             move_direction.normalize() * PLAYER_MOVE_SPEED * time.delta_secs()
+        } else {
+             Vec2::ZERO
+        };
+
+        // Sliding Logic with direct integer steps (guaranteed by FixedUpdate + 120 speed)
         let mut final_x = transform.translation.x;
         let mut final_y = transform.translation.y;
         
@@ -63,10 +79,7 @@ pub fn player_input_system(
             }
         }
         
-        // Try Y movement (independent check from current position to allowing sliding)
-        // If we want "slide against wall", we theoretically check Y from the *new* X?
-        // But if X failed, we check from old X.
-        // So we just check from (final_x, final_y + movement.y).
+        // Try Y movement
         if movement.y != 0.0 {
             let next_y_pos = Vec2::new(final_x, final_y + movement.y);
             if check_moveable_rect_with_npcs(next_y_pos, &map_data, &npc_positions) {
@@ -98,3 +111,4 @@ pub fn player_input_system(
         }
     }
 }
+
