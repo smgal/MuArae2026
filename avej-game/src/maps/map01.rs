@@ -210,9 +210,9 @@ impl MapScript for Map01Script {
             console.add_message("System: Map01 loaded from code (widestring)".to_string());
         }
         
-        // 6. Register Time Event (Example: 60 ticks later, event ID 2)
+        // 6. Register Time Event (InitProc01 equivalent: 100 ticks later, event ID 1)
         if let Some(mut time_events) = world.get_resource_mut::<TimeEvents>() {
-            time_events.register(60, 2); 
+            time_events.register(100, 1); 
         }
     }
 
@@ -319,6 +319,14 @@ impl MapScript for Map01Script {
                                 map_data.set_tile(tx, ty, current_tile ^ 1);
                             }
                         }
+                    }
+                }
+            }
+            EventType::Time => {
+                // Time event triggered after InitProc01 registration
+                if event_id == 1 {
+                    if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                        console.add_message("(Time Event 1 triggered)".to_string());
                     }
                 }
             }

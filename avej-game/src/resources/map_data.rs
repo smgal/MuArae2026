@@ -103,4 +103,195 @@ impl MapData {
     pub fn is_valid_position(&self, x: u32, y: u32) -> bool {
         x < self.width && y < self.height
     }
+    
+    /// Helper: 타일 변경 + 해당 위치의 스프라이트 엔티티 즉시 업데이트
+    /// 
+    /// 단일 타일을 변경할 때 사용. MapData와 렌더링을 즉시 동기화합니다.
+    /// 
+    /// # Example
+    /// ```
+    /// MapData::set_tile_and_update_sprite(world, door_x, door_y, new_tile_id);
+    /// ```
+    pub fn set_tile_and_update_sprite(world: &mut World, x: u32, y: u32, new_tile_id: TileId) -> bool {
+        // 1. MapData 업데이트
+        let success = {
+            let mut map_data = world.get_resource_mut::<MapData>().unwrap();
+            map_data.set_tile(x, y, new_tile_id)
+        };
+        
+        if !success {
+            return false;
+        }
+        
+        // 2. 해당 위치의 타일 엔티티 스프라이트 즉시 업데이트
+        Self::refresh_tile_sprite_at(world, x, y);
+        
+        true
+    }
+    
+    /// Helper: 특정 위치의 타일 스프라이트만 갱신
+    /// 
+    /// MapData는 이미 변경된 상태에서 렌더링만 업데이트할 때 사용.
+    /// 
+    /// # Example
+    /// ```
+    /// // 여러 타일을 변경한 후
+    /// map_data.set_tile(x1, y1, tile1);
+    /// map_data.set_tile(x2, y2, tile2);
+    /// // 렌더링 일괄 갱신
+    /// MapData::refresh_tile_sprite_at(world, x1, y1);
+    /// MapData::refresh_tile_sprite_at(world, x2, y2);
+    /// ```
+    pub fn refresh_tile_sprite_at(world: &mut World, x: u32, y: u32) {
+        use crate::components::{TilePosition, MapEntity};
+        use crate::resources::tile_sheet::TileSheet;
+        use crate::resources::screen_color::ScreenColorMask;
+        use crate::core::constants::{TILE_WIDTH, TILE_HEIGHT};
+        
+        // 현재 타일 ID 가져오기
+        let tile_id = {
+            let map_data = world.get_resource::<MapData>().unwrap();
+            match map_data.get_tile(x, y) {
+                Some(id) => id,
+                None => return, // 유효하지 않은 위치
+            }
+        };
+        
+        // 모든 필요한 데이터를 미리 계산 (borrow checker를 위해)
+        let (new_sprite, screen_color, should_cast_shadow) = {
+            let tile_sheet = world.get_resource::<TileSheet>();
+            let screen_color = world.get_resource::<ScreenColorMask>().unwrap().color;
+            let images = world.get_resource::<Assets<Image>>().unwrap();
+            
+            let new_sprite = if let Some(ts) = tile_sheet.as_ref() {
+                if let Some(img) = images.get(&ts.image) {
+                    let img_size = img.size_f32();
+                    if let Some(rect) = ts.get_tile_rect(tile_id, img_size) {
+                        // 텍스처 아틀라스 사용
+                        Sprite {
+                            image: ts.image.clone(),
+                            rect: Some(rect),
+                            custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
+                            color: screen_color,
+                            ..default()
+                        }
+                    } else {
+                        // Fallback
+                        Self::fallback_color_sprite(tile_id, screen_color)
+                    }
+                } else {
+                    Self::fallback_color_sprite(tile_id, screen_color)
+                }
+            } else {
+                Self::fallback_color_sprite(tile_id, screen_color)
+            };
+            
+            // Shadow casting logic (matching initial render logic)
+            // Only walls (18~35) and doors (36~43) cast shadows, not objects (44~71)
+            // Exclude open doors: 37, 39, 41, 43
+            let should_cast_shadow = tile_id >= 18 && tile_id < 44 && !matches!(tile_id, 37 | 39 | 41 | 43);
+            
+            (new_sprite, screen_color, should_cast_shadow)
+        };
+        
+        // 이제 world를 mutable하게 빌려서 쿼리 실행
+        let mut query = world.query_filtered::<(Entity, &TilePosition, &mut Sprite), With<MapEntity>>();
+        
+        // Find the tile entity
+        let tile_entity = {
+            let mut found_entity = None;
+            for (entity, tile_pos, mut sprite) in query.iter_mut(world) {
+                if tile_pos.x == x && tile_pos.y == y {
+                    // 미리 계산한 sprite로 교체
+                    *sprite = new_sprite.clone();
+                    found_entity = Some(entity);
+                    break;
+                }
+            }
+            found_entity
+        };
+        
+        // Update ShadowCaster component
+        if let Some(entity) = tile_entity {
+            if should_cast_shadow {
+                // Add ShadowCaster if not present
+                // (EntityMut를 얻기 위해 world.entity_mut 재호출 방지 - 위에서 이미 얻었어야 함? 
+                // 아니, 여기서는 world를 가지고 있으므로 안전하게 처리 가능)
+                
+                let mut entity_mut = world.entity_mut(entity);
+                if !entity_mut.contains::<crate::systems::shadow::ShadowCaster>() {
+                    entity_mut.insert(crate::systems::shadow::ShadowCaster {
+                        tile_x: x as i32,
+                        tile_y: y as i32,
+                        shadow_entity: None,
+                    });
+                }
+            } else {
+                // Remove ShadowCaster if present, AND despawn the shadow mesh entity
+                // 1. 먼저 컴포넌트를 가져와서 shadow_entity ID 확인
+                let shadow_entity_to_despawn = if let Some(caster) = world.get::<crate::systems::shadow::ShadowCaster>(entity) {
+                    caster.shadow_entity
+                } else {
+                    None
+                };
+                
+                // 2. 그림자 엔티티 삭제
+                if let Some(shadow_id) = shadow_entity_to_despawn {
+                    world.despawn(shadow_id);
+                }
+                
+                // 3. 컴포넌트 제거
+                world.entity_mut(entity).remove::<crate::systems::shadow::ShadowCaster>();
+            }
+        }
+    }
+    
+    /// Helper: 여러 타일을 변경한 후 모든 스프라이트 일괄 갱신
+    /// 
+    /// n개의 타일을 set_tile()로 변경한 후, 한 번에 렌더링을 갱신할 때 사용.
+    /// 성능 최적화를 위해 변경된 타일들만 업데이트합니다.
+    /// 
+    /// # Example
+    /// ```
+    /// // 여러 타일 변경
+    /// map_data.set_tile(x1, y1, tile1);
+    /// map_data.set_tile(x2, y2, tile2);
+    /// map_data.set_tile(x3, y3, tile3);
+    /// // 일괄 갱신
+    /// MapData::refresh_tile_sprites(world, &[(x1, y1), (x2, y2), (x3, y3)]);
+    /// ```
+    pub fn refresh_tile_sprites(world: &mut World, positions: &[(u32, u32)]) {
+        for &(x, y) in positions {
+            Self::refresh_tile_sprite_at(world, x, y);
+        }
+    }
+    
+    /// Fallback color sprite (private helper)
+    fn fallback_color_sprite(tile_id: TileId, color_mask: Color) -> Sprite {
+        // 간단한 색상 매핑 (타일 ID에 따라)
+        let base_color = if tile_id < 18 {
+            Color::srgb(0.3, 0.3, 0.3) // Floor
+        } else if tile_id < 36 {
+            Color::srgb(0.5, 0.5, 0.5) // Wall
+        } else {
+            Color::srgb(0.7, 0.7, 0.7) // Objects
+        };
+        
+        // Bevy 0.18.0: Convert to srgba for component access
+        let base_srgba = base_color.to_srgba();
+        let mask_srgba = color_mask.to_srgba();
+        
+        let color = Color::srgb(
+            base_srgba.red * mask_srgba.red,
+            base_srgba.green * mask_srgba.green,
+            base_srgba.blue * mask_srgba.blue,
+        );
+        
+        use crate::core::constants::{TILE_WIDTH, TILE_HEIGHT};
+        Sprite {
+            color,
+            custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
+            ..default()
+        }
+    }
 }

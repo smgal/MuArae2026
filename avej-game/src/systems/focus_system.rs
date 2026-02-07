@@ -142,7 +142,24 @@ fn check_focus_at_tile_with_details(
         }
     }
     
-    // 우선순위 2 & 3 & 4: Search, Look, Action (이벤트)
+    // 우선순위 2: Door tiles (Pascal: in SET_OBJ_DOOR)
+    // Check if tile is a door (OBJ_DOOR_BASE=36 to OBJ_DOOR_END=53)
+    if let Some(tile_id) = map_data.get_tile(tile_x, tile_y) {
+        const OBJ_DOOR_BASE: u32 = 36;
+        const OBJ_DOOR_END: u32 = 43; // Total 8 doors
+        
+        if tile_id >= OBJ_DOOR_BASE && tile_id <= OBJ_DOOR_END {
+            // Check if there's an Open event registered for this tile
+            let open_event_id = map_data.events.iter()
+                .find(|e| e.pos.0 == tile_x && e.pos.1 == tile_y && matches!(e.event_type, crate::resources::EventType::Open))
+                .map(|e| e.id);
+            
+            // Return FocusType::Open with event_id if exists, None if not (for auto-toggle)
+            return Some((FocusType::Open, open_event_id, None));
+        }
+    }
+    
+    // 우선순위 3 & 4 & 5: Search, Look, Action (이벤트)
     for event in &map_data.events {
         if event.pos.0 == tile_x && event.pos.1 == tile_y {
             use crate::resources::EventType;
@@ -162,7 +179,7 @@ fn check_focus_at_tile_with_details(
                 return Some((FocusType::Action, Some(event.id), None));
             }
             
-            // Open
+            // Open (이미 위에서 문 타일로 처리되었으므로 여기는 도달하지 않음)
             if matches!(event.event_type, EventType::Open) {
                 return Some((FocusType::Open, Some(event.id), None));
             }

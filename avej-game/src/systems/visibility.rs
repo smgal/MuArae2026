@@ -5,21 +5,33 @@ use std::collections::HashSet;
 
 /// DFS 기반 시야/가림 시스템 (Original 'ProcessMap' Logic Port)
 /// 플레이어 위치에서 시작하여 벽에 막히지 않는 타일만 Visible로 설정합니다.
+/// DFS 기반 시야/가림 시스템 (Original 'ProcessMap' Logic Port)
+/// 플레이어 위치에서 시작하여 벽에 막히지 않는 타일만 Visible로 설정합니다.
 pub fn visibility_system(
-    player_query: Query<&TilePosition, (With<Player>, Changed<TilePosition>)>,
+    // Ref<T>를 사용하여 변경 여부를 확인하면서 값에도 접근
+    player_query: Query<Ref<TilePosition>, With<Player>>,
     mut tile_query: Query<(&TilePosition, &mut Visibility)>,
     map_data_res: Option<Res<MapData>>,
 ) {
-    // 플레이어 위치가 변경되었을 때만 실행 (최적화)
-    let player_pos = match player_query.iter().next() {
-        Some(pos) => pos,
-        None => return, // 플레이어가 없거나 위치 변경 없음
-    };
-
+    // MapData 가져오기
     let map = match map_data_res {
         Some(res) => res,
         None => return,
     };
+
+    // 플레이어 위치 가져오기 (Ref로)
+    let player_pos_ref = match player_query.iter().next() {
+        Some(pos) => pos,
+        None => return, // 플레이어가 없음
+    };
+
+    // 최적화: MapData도 변경되지 않았고, 플레이어도 움직이지 않았으면 스킵
+    if !map.is_changed() && !player_pos_ref.is_changed() {
+         return;
+    }
+    
+    // 위치 값 가져오기
+    let player_pos = *player_pos_ref;
 
     let start_x = player_pos.x as i32;
     let start_y = player_pos.y as i32;

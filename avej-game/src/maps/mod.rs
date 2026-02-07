@@ -103,18 +103,28 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         }
     }
 
-    // --- Input Triggers (Action, Search, Read) ---
+    // --- Input Triggers (Action, Search, Read, Open) ---
     let keyboard = world.get_resource::<ButtonInput<KeyCode>>().unwrap();
     let focus_cache = world.get_resource::<crate::components::FocusCache>().unwrap();
     
     // Check if we have a valid focus type (not None)
     if focus_cache.focus_type != crate::components::FocusType::None {
         let mut trigger_type = None;
+        let mut auto_toggle_door = false;
+        let focus_pos = focus_cache.last_target;
         
         if keyboard.just_pressed(KeyCode::KeyA) || keyboard.just_pressed(KeyCode::Enter) || keyboard.just_pressed(KeyCode::Space) {
             match focus_cache.focus_type {
                 crate::components::FocusType::Action => trigger_type = Some(EventType::Action),
-                crate::components::FocusType::Open => trigger_type = Some(EventType::Open),
+                crate::components::FocusType::Open => {
+                    // Pascal logic: if Open event exists, trigger it. Otherwise, auto-toggle door.
+                    if focus_cache.event_id.is_some() {
+                        trigger_type = Some(EventType::Open);
+                    } else {
+                        // No Open event registered - auto-toggle door (Pascal default behavior)
+                        auto_toggle_door = true;
+                    }
+                }
                 crate::components::FocusType::Talk => {
                     if let Some(npc_id) = focus_cache.npc_id {
                         // Use npc_id from cache directly
@@ -133,9 +143,29 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             }
         }
 
+        // Handle event triggers
         if let Some(tt) = trigger_type {
             if let Some(eid) = focus_cache.event_id {
                 triggers.push((tt, eid));
+            }
+        }
+        
+        // Handle automatic door toggle (Pascal: tile := tile xor $01)
+        if auto_toggle_door {
+            if let Some((door_x, door_y)) = focus_pos {
+                // Get current tile ID
+                let current_tile = world.get_resource::<crate::resources::MapData>()
+                    .and_then(|md| md.get_tile(door_x, door_y));
+                
+                if let Some(tile_id) = current_tile {
+                    // Use helper function: updates MapData + Sprite immediately
+                    crate::resources::MapData::set_tile_and_update_sprite(
+                        world,
+                        door_x,
+                        door_y,
+                        tile_id ^ 1 // XOR 1 to toggle between CLOSE and OPEN
+                    );
+                }
             }
         }
     }

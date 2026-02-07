@@ -8,7 +8,7 @@ pub struct Player {
 }
 
 /// 위치 컴포넌트 (Bevy의 Transform을 사용하지만, 타일 좌표도 추적)
-#[derive(Component)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TilePosition {
     pub x: u32,
     pub y: u32,

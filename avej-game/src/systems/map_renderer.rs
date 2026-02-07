@@ -203,8 +203,8 @@ pub fn render_map_tiles(
                 // Floor (0.0) < Objects/NPCs (0.05) < Shadow (0.1) < Wall (0.2) < Player (0.5)
                 let z_index = if tile_id < 18 {
                     0.0  // Floor
-                } else if tile_id >= 54 && tile_id < 72 {
-                    0.05 // Objects (below shadows)
+                } else if (tile_id >= 54 && tile_id < 72) || (tile_id >= 144 && tile_id <= 148) {
+                    0.05 // Objects (below shadows), including OBJ_MOVEABLE (144-148)
                 } else {
                     0.2  // Walls
                 };
@@ -218,12 +218,12 @@ pub fn render_map_tiles(
                         z_index,
                     )),
                     crate::components::MapEntity,
-                    crate::components::TilePosition { x: x as u32, y: y as u32 },
+                    crate::components::TilePosition { x, y }, // Track tile position for updates
                 ));
 
-                // Only walls (18~35) and doors (36~53) cast shadows, not objects (54~71)
+                // Only walls (18~35) and doors (36~43) cast shadows, not objects (44~71)
                 // Exclude open doors: 37, 39, 41, 43
-                if tile_id >= 18 && tile_id < 54 && !matches!(tile_id, 37 | 39 | 41 | 43) {
+                if tile_id >= 18 && tile_id < 44 && !matches!(tile_id, 37 | 39 | 41 | 43) {
                     entity_cmds.insert(crate::systems::shadow::ShadowCaster {
                          tile_x: x as i32,
                          tile_y: y as i32,
@@ -276,5 +276,43 @@ fn fallback_color_sprite(tile_id: u32, tint: Color) -> Sprite {
         color,
         custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
         ..default()
+    }
+}
+
+/// Update map tiles when MapData changes (e.g., door toggle)
+pub fn update_map_tiles_system(
+    map_data: Res<MapData>,
+    tile_sheet: Option<Res<TileSheet>>,
+    images: Res<Assets<Image>>,
+    screen_color: Res<ScreenColorMask>,
+    mut tile_query: Query<(&crate::components::TilePosition, &mut Sprite), With<crate::components::MapEntity>>,
+) {
+    // Only run if MapData has changed
+    if !map_data.is_changed() {
+        return;
+    }
+    
+    let image_size = tile_sheet.as_ref().and_then(|ts| images.get(&ts.image).map(|img| img.size_f32()));
+    
+    // Update each tile entity's sprite based on current MapData
+    for (tile_pos, mut sprite) in tile_query.iter_mut() {
+        if let Some(tile_id) = map_data.get_tile(tile_pos.x, tile_pos.y) {
+            // Update sprite to match current tile_id
+            if let (Some(ts), Some(img_size)) = (tile_sheet.as_ref(), image_size) {
+                // Use texture atlas
+                if let Some(rect) = ts.get_tile_rect(tile_id, img_size) {
+                    sprite.image = ts.image.clone();
+                    sprite.rect = Some(rect);
+                    sprite.custom_size = Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT));
+                    sprite.color = screen_color.color;
+                } else {
+                    // Fallback to color
+                    *sprite = fallback_color_sprite(tile_id, screen_color.color);
+                }
+            } else {
+                // No tile sheet, use color fallback
+                *sprite = fallback_color_sprite(tile_id, screen_color.color);
+            }
+        }
     }
 }

@@ -15,6 +15,7 @@ use crate::resources::time_events::TimeEvents;
 use crate::systems::{
     camera::camera_follow_player_system,
     map_renderer::setup_map_system,
+    map_renderer::update_map_tiles_system,
     npc_sprite::update_npc_sprite_system,
     player_movement::player_input_system,
     player_sprite::update_player_sprite_system,
@@ -65,6 +66,7 @@ impl Plugin for GamePlugin {
                     crate::systems::tile_animation::tile_animation_system,
                     crate::systems::focus_system::focus_detection_system,
                     crate::systems::focus_highlight::focus_highlight_system,
+                    update_map_tiles_system, // Update tile sprites when MapData changes
                 )
             )
             .add_systems(
@@ -74,17 +76,15 @@ impl Plugin for GamePlugin {
                     crate::systems::player_sprite::update_player_sprite_system,
                 )
             )
-            .add_systems(
-                Update,
-                (
-                    crate::ui::console::console_update_system,
-                    crate::ui::console::test_log_system,
-                    crate::ui::status::status_update_system,
-                    crate::ui::input::input_ui_system,
-                )
-            )
-            .add_systems(Update, crate::maps::handle_map_triggers_exclusive);
-            
+            .add_systems(Update, (
+                crate::ui::console::console_update_system,
+                crate::ui::console::test_log_system,
+                crate::ui::status::status_update_system,
+                crate::ui::input::input_ui_system,
+            ))
+            // Handle triggers in PreUpdate to ensure map data updates happen BEFORE rendering/shadow systems
+            .add_systems(PreUpdate, crate::maps::handle_map_triggers_exclusive);
+
         app.insert_resource(crate::systems::inventory::InventoryActionQueue::default())
            .insert_resource(crate::ui::ConsoleLog::new());
     }
