@@ -5,7 +5,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use crate::core::constants::{SCREEN_HEIGHT, SCREEN_WIDTH};
+use crate::core::{WINDOW_HEIGHT, WINDOW_WIDTH};
 use crate::utils::bmp_loader;
 
 /// BMP 파일 경로 (실행 디렉터리 = cargo run 시 패키지 루트 기준). 원본 게임과 동일한 파일명.
@@ -82,8 +82,8 @@ pub fn spawn_original_image_when_loaded(
     let display_w = w.min(280.0);
     let display_h = h.min(320.0);
     // 화면 중앙이 (0,0), +X 오른쪽, +Y 위쪽 → 왼쪽 상단 = (-half_w + offset, half_h - offset)
-    let half_w = (SCREEN_WIDTH as f32) / 2.0;
-    let half_h = (SCREEN_HEIGHT as f32) / 2.0;
+    let half_w = (WINDOW_WIDTH as f32) / 2.0;
+    let half_h = (WINDOW_HEIGHT as f32) / 2.0;
     let pos_x = -half_w + SCREEN_OFFSET_LEFT + display_w / 2.0;
     let pos_y = half_h - SCREEN_OFFSET_TOP - display_h / 2.0;
 

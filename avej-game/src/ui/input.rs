@@ -24,7 +24,7 @@ pub fn input_ui_system(
         (Changed<Interaction>, With<Button>),
     >,
     mut console_log: ResMut<crate::ui::ConsoleLog>,
-    mut time_events: ResMut<crate::resources::time_events::TimeEvents>, // Just to show interaction
+
 ) {
     for (interaction, button, mut bg_color) in &mut interaction_query {
         match *interaction {

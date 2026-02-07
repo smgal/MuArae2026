@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use crate::components::{Player, TilePosition, Direction};
-use crate::core::constants::PLAYER_MOVE_SPEED;
+use crate::core::PLAYER_MOVE_SPEED;
 use crate::resources::map_data::MapData;
 use std::collections::HashSet;
 use crate::systems::collision::{check_moveable_rect_with_npcs, world_to_tile};

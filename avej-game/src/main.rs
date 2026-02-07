@@ -12,9 +12,10 @@ use core::GamePlugin;
 fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
+
             primary_window: Some(Window {
-                title: "AVEJ Game".into(),
-                resolution: (800, 600).into(),
+                title: core::WINDOW_TITLE.into(),
+                resolution: (core::WINDOW_WIDTH, core::WINDOW_HEIGHT).into(),
                 ..default()
             }),
             ..default()

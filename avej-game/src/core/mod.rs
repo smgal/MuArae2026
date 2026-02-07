@@ -3,10 +3,12 @@
 use bevy::prelude::*;
 
 pub mod constants;
+pub mod config;
 pub mod game_state;
 
-pub use constants::*;
-pub use game_state::*;
+
+pub use config::*;
+
 
 use crate::resources::{EventFlags, ActiveEvents, ScreenColorMask};
 use crate::resources::time_events::TimeEvents;
