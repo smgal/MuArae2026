@@ -18,14 +18,12 @@ pub fn player_input_system(
         &mut Player,
     )>,
     npc_query: Query<&TilePosition, (With<crate::components::Npc>, Without<Player>)>,
-    time: Res<Time>,
+    _time: Res<Time>,
 ) {
     // Collect NPC positions for collision
     let npc_positions: HashSet<(u32, u32)> = npc_query.iter().map(|pos| (pos.x, pos.y)).collect();
 
-    for (mut transform, mut tile_pos, mut direction, mut input_direction, mut player) in
-        query.iter_mut()
-    {
+    for (mut transform, mut tile_pos, mut direction, mut input_direction, _) in query.iter_mut() {
         let mut move_direction = Vec2::ZERO;
         let mut has_input = false;
 

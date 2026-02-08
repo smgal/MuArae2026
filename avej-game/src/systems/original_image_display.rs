@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! 원본 게임 이미지 출력 테스트
 //! BMP: 원본 소스(USmD3D9Ex) 로직 포팅 → 버퍼 디코딩 → Bevy Image 삽입 후 표시
 

@@ -1,7 +1,8 @@
+#![allow(dead_code)]
 //! 원작 UConfig.pas의 타일 속성 시스템 이식
 //! 이동 가능 여부, 시야 통과 여부, 조사 가능 여부 등을 결정합니다.
 
-pub const BLOCK_W_PITCH: u32 = 18;
+pub const BLOCK_W_PITCH: u32 = 18; // Unused
 
 // --- 타일 범위 정의 (UConfig.pas 기반) ---
 
@@ -14,11 +15,11 @@ pub const STAIRS_END: u32 = 17;
 pub const OBJ_DOOR_BASE: u32 = 36;
 pub const OBJ_DOOR_WINDOWED_CLOSE: u32 = OBJ_DOOR_BASE + 0; // 36
 pub const OBJ_DOOR_WINDOWED_OPEN: u32 = OBJ_DOOR_BASE + 1; // 37
-pub const OBJ_DOOR_CLOSE: u32 = OBJ_DOOR_BASE + 2; // 38
+pub const OBJ_DOOR_CLOSE: u32 = OBJ_DOOR_BASE + 2; // Unused
 pub const OBJ_DOOR_OPEN: u32 = OBJ_DOOR_BASE + 3; // 39
-pub const OBJ_DOOR_LOCKED_CLOSE: u32 = OBJ_DOOR_BASE + 4; // 40
+pub const OBJ_DOOR_LOCKED_CLOSE: u32 = OBJ_DOOR_BASE + 4; // Unused
 pub const OBJ_DOOR_LOCKED_OPEN: u32 = OBJ_DOOR_BASE + 5; // 41
-pub const OBJ_DOOR_NAMED_CLOSE: u32 = OBJ_DOOR_BASE + 6; // 42
+pub const OBJ_DOOR_NAMED_CLOSE: u32 = OBJ_DOOR_BASE + 6; // Unused
 pub const OBJ_DOOR_NAMED_OPEN: u32 = OBJ_DOOR_BASE + 7; // 43
 pub const OBJ_WINDOW: u32 = OBJ_DOOR_BASE + 8; // 44 (8, 2 좌표)
 
@@ -76,6 +77,7 @@ pub fn is_transmittable_tile(tile_id: u32) -> bool {
 }
 
 /// 자동으로 LOOK 이벤트가 발생하는 오브젝트인지 확인 (LOOKABLE_OBJECT_SET)
+#[allow(dead_code)]
 pub fn is_lookable_tile(tile_id: u32) -> bool {
     if (OBJ_BASE..=OBJ_END).contains(&tile_id) {
         return true;

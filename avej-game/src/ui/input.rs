@@ -1,4 +1,4 @@
-use crate::components::InputDirection;
+// use crate::components::InputDirection; // Unused
 use bevy::prelude::*;
 
 /// 입력 버튼 액션 타입

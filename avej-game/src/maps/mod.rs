@@ -21,7 +21,7 @@ pub trait MapScript: Send + Sync {
     /// npc_id: The NpcId component value of the NPC.
     /// question: The keyword or phrase the player is saying (e.g., "hello", "name").
     /// Returns: Some(response_text) if handled, None if default behavior should occur.
-    fn on_talk(&mut self, world: &mut World, npc_id: i32, question: &str) -> Option<String> {
+    fn on_talk(&mut self, _world: &mut World, _npc_id: i32, _question: &str) -> Option<String> {
         None
     }
 }

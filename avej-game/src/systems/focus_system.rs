@@ -1,6 +1,4 @@
-use crate::components::{
-    Direction, FocusHighlight, FocusTarget, FocusType, Npc, Player, TilePosition,
-};
+use crate::components::{Direction, FocusTarget, FocusType, Npc, Player, TilePosition};
 use crate::resources::MapData;
 use bevy::prelude::*;
 

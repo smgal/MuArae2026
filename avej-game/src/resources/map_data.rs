@@ -163,7 +163,7 @@ impl MapData {
         };
 
         // 모든 필요한 데이터를 미리 계산 (borrow checker를 위해)
-        let (new_sprite, screen_color, should_cast_shadow) = {
+        let (new_sprite, _, should_cast_shadow) = {
             let tile_sheet = world.get_resource::<TileSheet>();
             let screen_color = world.get_resource::<ScreenColorMask>().unwrap().color;
             let images = world.get_resource::<Assets<Image>>().unwrap();
@@ -271,6 +271,7 @@ impl MapData {
     /// // 일괄 갱신
     /// MapData::refresh_tile_sprites(world, &[(x1, y1), (x2, y2), (x3, y3)]);
     /// ```
+    #[allow(dead_code)]
     pub fn refresh_tile_sprites(world: &mut World, positions: &[(u32, u32)]) {
         for &(x, y) in positions {
             Self::refresh_tile_sprite_at(world, x, y);

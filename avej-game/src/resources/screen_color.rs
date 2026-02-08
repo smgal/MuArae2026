@@ -6,7 +6,7 @@ use bevy::prelude::*;
 // config.rs에서 정의된 ScreenColor와 DEFAULT_THEME을 가져옴
 pub use crate::core::theme::ScreenColor;
 pub use crate::core::theme::ThemePalette;
-use crate::core::theme::ThemePalette as _; // redundant, but for clarity
+// use crate::core::theme::ThemePalette as _; // redundant
 
 /// 현재 화면 색조 마스크 (타일·캐릭터 스프라이트에 곱해짐)
 #[derive(Resource)]

@@ -3,7 +3,7 @@ use bevy::prelude::*;
 // use bevy::sprite::MeshMaterial2d; // PRELUDE HAS IT!
 // use bevy::sprite::MeshMaterial2d; // PRELUDE HAS IT!
 // use bevy::sprite::MeshMaterial2d; // PRELUDE HAS IT!
-use crate::components::{Player, TilePosition};
+use crate::components::Player;
 use bevy::asset::RenderAssetUsages; // Defined in bevy_asset
 use bevy::render::render_resource::PrimitiveTopology;
 
@@ -23,6 +23,7 @@ pub struct Shadow;
 
 // Custom component to store the mesh handle for easy querying and updates.
 #[derive(Component)]
+#[allow(dead_code)]
 pub struct ShadowMesh(pub Handle<Mesh>);
 
 /*
@@ -52,7 +53,7 @@ pub fn shadow_casting_system(
     let px = player_transform.translation.x;
     let py = player_transform.translation.y;
 
-    for (caster_entity, caster_trans, mut caster) in caster_query.iter_mut() {
+    for (_caster_entity, caster_trans, mut caster) in caster_query.iter_mut() {
         // Use the caster's Transform directly - it already has Y-flip applied!
         let caster_x = caster_trans.translation.x;
         let caster_y = caster_trans.translation.y;

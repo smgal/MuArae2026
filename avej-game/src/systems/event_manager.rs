@@ -2,6 +2,7 @@ use crate::resources::{MapData, MapEvent};
 use bevy::prelude::*;
 
 /// 타일 위치의 이벤트를 찾는 함수
+#[allow(dead_code)]
 pub fn find_events_at_position(map_data: &MapData, tile_x: u32, tile_y: u32) -> Vec<&MapEvent> {
     map_data
         .events

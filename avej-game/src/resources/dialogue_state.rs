@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 #[derive(Resource, Default)]
+#[allow(dead_code)]
 pub struct DialogueState {
     pub npc_entity: Option<Entity>,
     pub input_text: String,

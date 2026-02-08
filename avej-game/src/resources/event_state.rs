@@ -1,4 +1,4 @@
-use crate::resources::map_data::{EventType, MapEvent};
+use crate::resources::map_data::MapEvent;
 use bevy::prelude::*;
 
 /// 이벤트 플래그 관리 리소스

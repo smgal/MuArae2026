@@ -32,6 +32,7 @@ pub fn world_to_tile(world_pos: Vec2, map_height: u32) -> (u32, u32) {
 }
 
 /// 타일 좌표 → 월드 좌표
+#[allow(dead_code)]
 pub fn tile_to_world(tile_x: u32, tile_y: u32, map_height: u32) -> Vec2 {
     let world_x = tile_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
     let world_y = (map_height - tile_y - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;

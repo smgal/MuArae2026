@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! 오브젝트 시트 로더 시스템
 //! Startup에서 object.bmp를 로드하고 ObjectSheet 리소스에 저장
 //! 원본: g_hObject = LoadD3DBitmapEx(g_d3Device, './object.bmp', $0000FF)

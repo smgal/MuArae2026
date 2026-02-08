@@ -1,5 +1,5 @@
-use crate::resources::screen_color::ScreenColor;
-use bevy::input::mouse::MouseWheel;
+#![allow(dead_code)]
+// Unused imports removed
 use bevy::prelude::*;
 
 /// 콘솔 메시지의 한 섹션 (텍스트 + 선택적 색상)
@@ -81,6 +81,7 @@ impl ConsoleLog {
 }
 
 /// 콘솔 UI 텍스트 마커 컴포넌트
+#[allow(dead_code)]
 #[derive(Component)]
 pub struct ConsoleText;
 

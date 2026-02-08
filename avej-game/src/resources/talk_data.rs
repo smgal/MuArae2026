@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! 맵별 대화 응답 (원본 TalkData01, TalkData02, ...)
 //! get_talk_response(map_id, personal_id, question) → NPC 응답 문구
 

@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use bevy::ui::{FlexDirection, Node, Overflow, Val};
 // Duplicate removed
-use crate::ui::console::{ConsoleScrollContainer, ConsoleText};
+use crate::ui::console::ConsoleScrollContainer;
 use crate::ui::input::{ButtonAction, InputButton};
 use crate::ui::status::{StatusTextHp, StatusTextMp, StatusTextName};
 

@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use bevy::prelude::*;
 
 /// 맵에 종속된 엔티티 (전환 시 삭제됨)

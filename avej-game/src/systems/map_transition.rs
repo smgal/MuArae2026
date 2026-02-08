@@ -4,6 +4,7 @@ use crate::resources::MapTransition;
 use bevy::prelude::*;
 
 /// 맵 전환 처리 시스템
+#[allow(dead_code)]
 pub fn map_transition_system(
     mut commands: Commands,
     mut transition: ResMut<MapTransition>,
@@ -83,6 +84,7 @@ pub fn map_transition_system(
 }
 
 /// 포탈(계단) 감지 시스템
+#[allow(dead_code)]
 pub fn check_portal_system(
     mut transition: ResMut<crate::resources::MapTransition>,
     player_query: Query<
