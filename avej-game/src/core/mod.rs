@@ -79,8 +79,13 @@ impl Plugin for GamePlugin {
             .add_systems(Update, (
                 crate::ui::console::console_update_system,
                 crate::ui::console::test_log_system,
+                crate::ui::console::console_scroll_system,
+                crate::ui::console::console_auto_scroll_system,
+            ))
+            .add_systems(Update, (
                 crate::ui::status::status_update_system,
                 crate::ui::input::input_ui_system,
+                crate::systems::input_system::handle_esc_exit,
             ))
             // Handle triggers in PreUpdate to ensure map data updates happen BEFORE rendering/shadow systems
             .add_systems(PreUpdate, crate::maps::handle_map_triggers_exclusive);

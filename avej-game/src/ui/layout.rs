@@ -67,32 +67,24 @@ pub fn setup_ui_layout_system(
                         },
                         BackgroundColor(UI_BG_COLOR),
                         BorderColor::from(UI_BORDER_COLOR),
+                        crate::ui::console::ConsoleViewport,
                     )).with_children(|log_parent| {
                          // Console Panel Content
+                            
                         log_parent.spawn((
                             Node {
                                 width: Val::Percent(100.0),
-                                height: Val::Percent(100.0),
+                                height: Val::Auto,
                                 flex_direction: FlexDirection::Column,
                                 padding: UiRect::all(Val::Px(5.0)),
+                                position_type: PositionType::Absolute,
+                                top: Val::Px(0.0),
+                                left: Val::Px(0.0),
                                 ..default()
                             },
                             ConsoleScrollContainer,
-                        )).with_children(|scroll_container| {
-                            scroll_container.spawn((
-                                Text::new(""),
-                                TextFont {
-                                    font: font_handle.clone(),
-                                    font_size: 16.0,
-                                    ..default()
-                                },
-                                TextColor(Color::WHITE),
-                                Node {
-                                    ..default()
-                                },
-                                ConsoleText,
-                            ));
-                        });
+                        ));
+
                     });
                 });
 

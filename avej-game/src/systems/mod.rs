@@ -20,3 +20,4 @@ pub mod visibility;
 pub mod focus_system;
 pub mod focus_highlight;
 pub mod action_system;
+pub mod input_system;
