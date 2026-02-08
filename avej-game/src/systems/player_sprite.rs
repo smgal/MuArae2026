@@ -7,11 +7,11 @@
 //! - **m_face_dir는 스프라이트 소스 좌표 계산에 전혀 사용되지 않음.** 방향은 이동/시선 등에만 사용.
 //! - 따라서 주인공은 방향 정보(Direction)를 가지되, 스프라이트 인덱스는 m_face(캐릭터 타입)+addPattern(애니메이션)만 사용.
 
-use bevy::prelude::*;
 use crate::components::Player;
-use crate::resources::tile_sheet::TileSheet;
+use crate::core::config::{TILE_HEIGHT, TILE_WIDTH};
 use crate::resources::screen_color::ScreenColorMask;
-use crate::core::constants::{TILE_WIDTH, TILE_HEIGHT};
+use crate::resources::tile_sheet::TileSheet;
+use bevy::prelude::*;
 
 /// 원본 BLOCK_W_PITCH = 18
 const BLOCK_W_PITCH: u32 = 18;
@@ -37,7 +37,9 @@ pub fn update_player_sprite_system(
     screen_color: Res<ScreenColorMask>,
 ) {
     let Some(ts) = tile_sheet else { return };
-    let Some(image) = images.get(&ts.image) else { return };
+    let Some(image) = images.get(&ts.image) else {
+        return;
+    };
     let image_size = image.size_f32();
     let tw = ts.tile_width;
     let th = ts.tile_height;
@@ -47,7 +49,8 @@ pub fn update_player_sprite_system(
 
     for (mut sprite, anim) in query.iter_mut() {
         let time_plus_phase = time_tick.wrapping_add(anim.phase);
-        let add_pattern = crate::components::add_pattern_from_anime_table(0, time_plus_phase) as u32;
+        let add_pattern =
+            crate::components::add_pattern_from_anime_table(0, time_plus_phase) as u32;
 
         // 주인공 m_face = s_GetFaceIndex(0) = 0. 원본처럼 m_face_dir(방향)은 사용하지 않음.
         let face = 0u32;

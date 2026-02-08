@@ -1,12 +1,12 @@
 //! 충돌: 원본 UTileMap.IsMoveable / IsWall, UPlayer.Move(dx,dy) — 이동 전 검사로만 막음(바운스 없음).
 //! 원본 m_MoveTest: 플레이어 사각형 4코너 타일을 모두 IsMoveable로 검사.
 
-use bevy::prelude::*;
+use crate::core::config::{TILE_HEIGHT, TILE_WIDTH};
 use crate::resources::map_data::MapData;
-use crate::core::constants::{TILE_WIDTH, TILE_HEIGHT};
+use bevy::prelude::*;
 
 /// 원본 m_space: BLOCK_W_SIZE div 2, BLOCK_H_SIZE div 2
-pub const PLAYER_HALF_W: f32 = TILE_WIDTH / 2.0 - 2.0;  // 12.0 (To allow passing through gaps)
+pub const PLAYER_HALF_W: f32 = TILE_WIDTH / 2.0 - 2.0; // 12.0 (To allow passing through gaps)
 pub const PLAYER_HALF_H: f32 = TILE_HEIGHT / 2.0 - 2.0; // 14.0
 
 use crate::core::tiles;
@@ -51,15 +51,15 @@ pub fn check_tile_collision(tile_x: u32, tile_y: u32, map_data: &MapData) -> boo
 
 /// 원본 m_MoveTest + NPC Collision
 pub fn check_moveable_rect_with_npcs(
-    world_center: Vec2, 
-    map_data: &MapData, 
-    npc_positions: &std::collections::HashSet<(u32, u32)>
+    world_center: Vec2,
+    map_data: &MapData,
+    npc_positions: &std::collections::HashSet<(u32, u32)>,
 ) -> bool {
     // 1. Check Map Collision
     if !check_moveable_rect(world_center, map_data) {
         return false;
     }
-    
+
     // 2. Check NPC Collision
     let left = world_center.x - PLAYER_HALF_W;
     let right = world_center.x + PLAYER_HALF_W - 1.0;
@@ -77,7 +77,7 @@ pub fn check_moveable_rect_with_npcs(
             return false;
         }
     }
-    
+
     true
 }
 
@@ -104,7 +104,10 @@ pub fn check_moveable_rect(world_center: Vec2, map_data: &MapData) -> bool {
 
 /// 타일 위치 동기화 (되돌리기 없음)
 pub fn player_collision_system(
-    mut query: Query<(&Transform, &mut crate::components::TilePosition), With<crate::components::Player>>,
+    mut query: Query<
+        (&Transform, &mut crate::components::TilePosition),
+        With<crate::components::Player>,
+    >,
     map_data: Res<MapData>,
 ) {
     for (transform, mut tile_pos) in query.iter_mut() {

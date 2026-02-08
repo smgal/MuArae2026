@@ -1,9 +1,5 @@
 // 게임 상수 정의
-
-// 타일 크기 (픽셀)
-#[allow(dead_code)]
-pub const TILE_WIDTH: f32 = 28.0;
-#[allow(dead_code)]
-pub const TILE_HEIGHT: f32 = 32.0;
-
-
+//
+// Deprecated:
+// Tile size constants (TILE_WIDTH, TILE_HEIGHT) have been moved to crate::core::config.
+// Tile property constants are in crate::core::tiles.

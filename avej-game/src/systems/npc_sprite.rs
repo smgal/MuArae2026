@@ -2,11 +2,13 @@
 //! tiles1bit.bmp 아틀라스 사용. 원본: ((m_face mod BLOCK_W_PITCH)+addPattern)*BLOCK_W_GAP, TILE_CHARACTER_YPOS+(m_face div BLOCK_W_PITCH)*BLOCK_H_GAP
 //! NPC는 방향 전환 없이, char_type별 ANIME_TABLE 시퀀스로 addPattern만 시간에 따라 변경.
 
-use bevy::prelude::*;
-use crate::components::{Npc, NpcSpriteAnimation, face_index_from_char_type, add_pattern_from_anime_table};
-use crate::resources::tile_sheet::TileSheet;
+use crate::components::{
+    add_pattern_from_anime_table, face_index_from_char_type, Npc, NpcSpriteAnimation,
+};
+use crate::core::config::{TILE_HEIGHT, TILE_WIDTH};
 use crate::resources::screen_color::ScreenColorMask;
-use crate::core::constants::{TILE_WIDTH, TILE_HEIGHT};
+use crate::resources::tile_sheet::TileSheet;
+use bevy::prelude::*;
 
 /// 원본 BLOCK_W_PITCH = 18
 const BLOCK_W_PITCH: u32 = 18;
@@ -23,7 +25,9 @@ pub fn update_npc_sprite_system(
     screen_color: Res<ScreenColorMask>,
 ) {
     let Some(ts) = tile_sheet else { return };
-    let Some(image) = images.get(&ts.image) else { return };
+    let Some(image) = images.get(&ts.image) else {
+        return;
+    };
     let image_size = image.size_f32();
     let tw = ts.tile_width;
     let th = ts.tile_height;

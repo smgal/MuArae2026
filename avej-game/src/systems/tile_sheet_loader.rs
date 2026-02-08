@@ -5,7 +5,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use crate::core::constants::{TILE_HEIGHT, TILE_WIDTH};
+use crate::core::config::{TILE_HEIGHT, TILE_WIDTH};
 use crate::resources::tile_sheet::TileSheet;
 use crate::utils::bmp_loader;
 
@@ -16,14 +16,11 @@ const TILE_SHEET_BMP: &str = "assets/sprites/tiles/tiles1bit.bmp";
 /// - 게임에서 렌더링되는 타일 크기: 28x32 (BLOCK_W_SIZE, BLOCK_H_SIZE)
 /// - BMP 파일의 실제 타일 크기: 14x16 (원본 ConvertScanLine이 2배 스케일링하므로 절반)
 /// - 한 행의 타일 개수: 18 (BLOCK_W_PITCH = 512/28 = 18, BMP 기준으로는 256/14 = 18)
-const BMP_TILE_WIDTH: u32 = (TILE_WIDTH as u32) / 2;  // 14
+const BMP_TILE_WIDTH: u32 = (TILE_WIDTH as u32) / 2; // 14
 const BMP_TILE_HEIGHT: u32 = (TILE_HEIGHT as u32) / 2; // 16
 
 /// Startup: 타일 시트 BMP 로드 및 TileSheet 리소스 생성
-pub fn load_tile_sheet(
-    mut commands: Commands,
-    mut images: ResMut<Assets<Image>>,
-) {
+pub fn load_tile_sheet(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     // BMP 파일 읽기
     eprintln!("[TileSheet] BMP 파일 읽기 시도: {}", TILE_SHEET_BMP);
     let bytes = match std::fs::read(TILE_SHEET_BMP) {
@@ -73,9 +70,11 @@ pub fn load_tile_sheet(
     let bmp_tile_width = BMP_TILE_WIDTH;
     let bmp_tile_height = BMP_TILE_HEIGHT;
     let bmp_tiles_per_row = decoded.width / bmp_tile_width;
-    
-    eprintln!("[TileSheet] BMP 실제 크기: {}x{}, BMP 타일 크기: {}x{}, 행당 타일: {}", 
-        decoded.width, decoded.height, bmp_tile_width, bmp_tile_height, bmp_tiles_per_row);
+
+    eprintln!(
+        "[TileSheet] BMP 실제 크기: {}x{}, BMP 타일 크기: {}x{}, 행당 타일: {}",
+        decoded.width, decoded.height, bmp_tile_width, bmp_tile_height, bmp_tiles_per_row
+    );
 
     // TileSheet 리소스 생성 (BMP의 실제 타일 크기 사용)
     // 렌더링 시에는 custom_size로 28x32로 스케일링됨
@@ -85,6 +84,8 @@ pub fn load_tile_sheet(
         tile_height: bmp_tile_height,
         tiles_per_row: bmp_tiles_per_row,
     });
-    eprintln!("[TileSheet] TileSheet 리소스 생성 완료 (BMP 타일 크기: {}x{}, 행당 타일: {})", 
-        bmp_tile_width, bmp_tile_height, bmp_tiles_per_row);
+    eprintln!(
+        "[TileSheet] TileSheet 리소스 생성 완료 (BMP 타일 크기: {}x{}, 행당 타일: {})",
+        bmp_tile_width, bmp_tile_height, bmp_tiles_per_row
+    );
 }

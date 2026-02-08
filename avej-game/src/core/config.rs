@@ -11,6 +11,12 @@ pub const WINDOW_WIDTH: u32 = 800;
 /// Initial window height
 pub const WINDOW_HEIGHT: u32 = 600;
 
+/// Tile Width (pixels) - Original BLOCK_W_SIZE
+pub const TILE_WIDTH: f32 = 28.0;
+
+/// Tile Height (pixels) - Original BLOCK_H_SIZE
+pub const TILE_HEIGHT: f32 = 32.0;
+
 /// Target Frame Rate (FPS)
 /// This dictates the update frequency of the FixedUpdate schedule.
 pub const TARGET_FPS: f32 = 60.0;
