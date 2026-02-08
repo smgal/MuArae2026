@@ -1,6 +1,6 @@
 use super::MapScript;
 use crate::resources::{EventType, MapData, MapEvent};
-use crate::ui::ConsoleLog;
+use crate::ui::console::{ActionLog, ConsoleLog};
 use bevy::prelude::*;
 
 // WideString Map Data (UTF-8) - Converted from map02.pas MAP_DATA_02
@@ -155,8 +155,9 @@ impl MapScript for Map02Script {
         match event_type {
             EventType::On => {
                 if event_id == 1 {
-                    if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                        console.add_message(
+                    if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                        action_log.clear();
+                        action_log.add_monolog_message(
                             "내 방이다. ... 창문을 통해 모래 바람 소리가 들린다.".to_string(),
                         );
                     }
@@ -178,7 +179,7 @@ impl MapScript for Map02Script {
                     _ => return,
                 };
                 if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                    console.add_message(message.to_string());
+                    console.add_event_message(message.to_string());
                 }
             }
             EventType::Action => {
@@ -197,10 +198,10 @@ impl MapScript for Map02Script {
 
                     if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
                         if has_remote {
-                            console.add_message("TV 리모콘으로 전원을 켰습니다.".to_string());
-                            console.add_message("... 치익 ... 지지직 ...".to_string());
+                            console.add_event_message("TV 리모콘으로 전원을 켰습니다.".to_string());
+                            console.add_event_message("... 치익 ... 지지직 ...".to_string());
                         } else {
-                            console.add_message(
+                            console.add_event_message(
                                 "TV 전원을 켤 수 없다. 리모콘이 어딘가 있을텐데...".to_string(),
                             );
                         }
@@ -209,8 +210,10 @@ impl MapScript for Map02Script {
             }
             EventType::Open => {
                 if event_id == 1 {
-                    if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                        console.add_message("내 방의 주방(?)으로 통하는 문이다.".to_string());
+                    if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                        action_log.clear();
+                        action_log
+                            .add_monolog_message("내 방의 주방(?)으로 통하는 문이다.".to_string());
                     }
                     if let Some(mut map_data) = world.get_resource_mut::<MapData>() {
                         if let Some(current_tile) = map_data.get_tile(7, 8) {

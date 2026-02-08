@@ -196,6 +196,7 @@ pub fn setup_ui_layout_system(mut commands: Commands, asset_server: Res<AssetSer
                     ))
                     .with_children(|input_parent| {
                         let actions = [
+                            ("액션", ButtonAction::Action),
                             ("보다", ButtonAction::Look),
                             ("대화", ButtonAction::Talk),
                             ("탐색", ButtonAction::Search),

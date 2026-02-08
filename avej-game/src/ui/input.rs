@@ -7,8 +7,15 @@ pub enum ButtonAction {
     Look,
     Talk,
     Search,
+    Action,
     Inventory,
     System,
+}
+
+/// UI 버튼 클릭으로 발생한 액션 큐
+#[derive(Resource, Default)]
+pub struct UiActionQueue {
+    pub actions: Vec<ButtonAction>,
 }
 
 /// 입력 UI 버튼 컴포넌트
@@ -23,18 +30,14 @@ pub fn input_ui_system(
         (&Interaction, &InputButton, &mut BackgroundColor),
         (Changed<Interaction>, With<Button>),
     >,
-    mut console_log: ResMut<crate::ui::ConsoleLog>,
+    mut action_queue: ResMut<UiActionQueue>,
 ) {
     for (interaction, button, mut bg_color) in &mut interaction_query {
         match *interaction {
             Interaction::Pressed => {
                 *bg_color = BackgroundColor(Color::srgb(0.3, 0.3, 0.3));
-                console_log.add_message(format!("Button Pressed: {:?}", button.action));
-
-                // Trigger action logic here
-                // For now, just log.
-                // Look/Search/Talk logic is currently bound to keys in other systems.
-                // We could dispatch events here to share logic.
+                // 큐에 액션 추가
+                action_queue.actions.push(button.action);
             }
             Interaction::Hovered => {
                 *bg_color = BackgroundColor(Color::srgb(0.25, 0.25, 0.25));

@@ -2,11 +2,22 @@
 // Unused imports removed
 use bevy::prelude::*;
 
+/// 로그 메시지 색상 타입 (테마 연동용)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LogColorType {
+    #[default]
+    Normal,
+    Monolog,
+    Event,
+    Help,
+}
+
 /// 콘솔 메시지의 한 섹션 (텍스트 + 선택적 색상)
 #[derive(Debug, Clone)]
 pub struct ConsoleSection {
     pub text: String,
-    pub color: Option<Color>,
+    pub color_type: LogColorType,
+    pub color: Option<Color>, // 명시적 색상 지정 (있으면 color_type 무시)
 }
 
 /// 콘솔 메시지 (한 줄)
@@ -39,14 +50,14 @@ impl LogData {
     }
 
     /// 기본 색상을 사용하여 메시지 추가
-    pub fn add_message(&mut self, msg: String, auto_scroll: bool) {
+    pub fn add_message(&mut self, msg: String, color_type: LogColorType, auto_scroll: bool) {
         self.messages.push(ConsoleMessage {
             sections: vec![ConsoleSection {
                 text: msg.clone(),
-                color: None, // 시스템 기본 색상 사용
+                color_type,
+                color: None,
             }],
         });
-        // println!("[LOG] {}", msg); // 중복 로그 방지 위해 제거 가능
         if auto_scroll {
             self.auto_scroll_delay = Some(2);
         }
@@ -93,9 +104,14 @@ impl ConsoleLog {
         Self::default()
     }
 
-    // Helper accessors to maintain compatibility
+    /// 일반 메시지 추가 (text_normal)
     pub fn add_message(&mut self, msg: String) {
-        self.0.add_message(msg, true); // Console always auto-scrolls
+        self.0.add_message(msg, LogColorType::Normal, true);
+    }
+
+    /// 이벤트/알림 메시지 추가 (text_event)
+    pub fn add_event_message(&mut self, msg: String) {
+        self.0.add_message(msg, LogColorType::Event, true);
     }
 
     pub fn add_styled_message(&mut self, sections: Vec<ConsoleSection>) {
@@ -118,8 +134,23 @@ impl Default for ActionLog {
 }
 
 impl ActionLog {
+    /// 일반 메시지 추가
     pub fn add_message(&mut self, msg: String) {
-        self.0.add_message(msg, false); // ActionLog does NOT auto-scroll by default
+        self.0.add_message(msg, LogColorType::Monolog, false);
+    }
+
+    /// Monolog 스타일 메시지 추가
+    pub fn add_monolog_message(&mut self, msg: String) {
+        self.0.add_message(msg, LogColorType::Monolog, false);
+    }
+
+    /// Help 스타일 메시지 추가
+    pub fn add_help_message(&mut self, msg: String) {
+        self.0.add_message(msg, LogColorType::Help, false);
+    }
+
+    pub fn clear(&mut self) {
+        self.0.clear();
     }
 }
 
@@ -191,7 +222,6 @@ fn update_log_ui<T: Component>(
     asset_server: &Res<AssetServer>,
 ) {
     let font_handle = asset_server.load("fonts/NotoSansKR-Regular.ttf");
-    let default_color = screen_color.palette.text_normal;
 
     for (container_entity, children_option) in scroll_container_query.iter() {
         if let Some(children) = children_option {
@@ -213,7 +243,16 @@ fn update_log_ui<T: Component>(
                     })
                     .with_children(|row| {
                         for section in &message.sections {
-                            let color = section.color.unwrap_or(default_color);
+                            let color = if let Some(c) = section.color {
+                                c
+                            } else {
+                                match section.color_type {
+                                    LogColorType::Normal => screen_color.palette.text_normal,
+                                    LogColorType::Monolog => screen_color.palette.text_monolog,
+                                    LogColorType::Event => screen_color.palette.text_event,
+                                    LogColorType::Help => screen_color.palette.text_help,
+                                }
+                            };
                             row.spawn((
                                 Text::new(&section.text),
                                 TextFont {

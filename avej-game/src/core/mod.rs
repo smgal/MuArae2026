@@ -101,6 +101,7 @@ impl Plugin for GamePlugin {
             .add_systems(PreUpdate, crate::maps::handle_map_triggers_exclusive);
 
         app.insert_resource(crate::systems::inventory::InventoryActionQueue::default())
+            .insert_resource(crate::ui::input::UiActionQueue::default()) // UI 액션 큐 추가
             .insert_resource(crate::ui::console::ConsoleLog::new())
             .insert_resource(crate::ui::console::ActionLog::default()); // ActionLog 추가
     }

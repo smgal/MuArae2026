@@ -83,8 +83,10 @@ impl MapScript for Map01Script {
 
         // 3. Action Log messages (System info & Tutorials)
         if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
-            action_log.add_message("[Tutorial] Map Loaded".to_string());
-            action_log.add_message("System: Map01 loaded from code (widestring)".to_string());
+            action_log.clear();
+            action_log.add_monolog_message("[Tutorial] Map Loaded".to_string());
+            action_log
+                .add_monolog_message("System: Map01 loaded from code (widestring)".to_string());
         }
 
         // 6. Register Time Event (InitProc01 equivalent: 100 ticks later, event ID 1)
@@ -102,84 +104,90 @@ impl MapScript for Map01Script {
             EventType::On => {
                 match event_id {
                     1 => {
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.clear();
-                            console.add_message(
-                                "여기는 내가사는 아파트다. 정확하게는 원룸에 가깝다.".to_string(),
+                        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                            action_log.clear();
+                            action_log.add_monolog_message(
+                                "여기는 내가 사는 아파트다. 정확하게는 원룸에 가깝다.".to_string(),
                             );
-                            console.add_message("4층에 살고 있지만 4층이 맨 꼭대기인 그런 아파트인지라 여기서 살아온 3년간은 엘리베이터는 꿈도 꾸지 못했다.".to_string());
-                            console.add_message("".to_string());
-                            console.add_message("'제기랄... 내가 낸 아파트 관리비만 모아도 엘리베이터 100개는 놨겠다.'".to_string());
-                            console.add_message("".to_string());
+                            action_log.add_monolog_message("4층에 살고 있지만 4층이 맨 꼭대기인 그런 아파트인지라 여기서 살아온 3년간은 엘리베이터는 꿈도 꾸지 못했다.".to_string());
+                            action_log.add_monolog_message("".to_string());
+                            action_log.add_monolog_message("'제기랄... 내가 낸 아파트 관리비만 모아도 엘리베이터 100개는 놨겠다.'".to_string());
+                            action_log.add_monolog_message("".to_string());
                         }
                         if let Some(mut time_events) = world.get_resource_mut::<TimeEvents>() {
                             time_events.register(100, 3);
                         }
                     }
                     2 => {
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.clear();
-                            console.add_message("여기는 내 집이 아니다. 3년간 살아오면서도 이곳의 주인을 만난 적이 없다.".to_string());
+                        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                            action_log.clear();
+                            action_log.add_monolog_message("여기는 내 집이 아니다. 3년간 살아오면서도 이곳의 주인을 만난 적이 없다.".to_string());
                         }
                     }
                     3 => {
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.clear();
-                            console.add_message("402호인가? 여기에는 이상한 성격을 가진 여자가 살고 있다. 예전에 이 집 여자가 기르던 개가 하도 시끄럽게 짖어대서 이 여자와 대판 싸운 적이 있는데 그 이후로 아예 얼굴도 마주하지 않는다.".to_string());
-                            console.add_message("".to_string());
-                            console.add_message("사실은 내가 피하고 있다.".to_string());
+                        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                            action_log.clear();
+                            action_log.add_monolog_message("402호인가? 여기에는 이상한 성격을 가진 여자가 살고 있다. 예전에 이 집 여자가 기르던 개가 하도 시끄럽게 짖어대서 이 여자와 대판 싸운 적이 있는데 그 이후로 아예 얼굴도 마주하지 않는다.".to_string());
+                            action_log.add_monolog_message("".to_string());
+                            action_log.add_monolog_message("사실은 내가 피하고 있다.".to_string());
                         }
                     }
                     4 => {
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.clear();
-                            console.add_message("조금 음악을 크게 틀어 놓는 경향이 있지만 나와는 무난히 지내는 이웃이다.".to_string());
+                        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                            action_log.clear();
+                            action_log.add_monolog_message("조금 음악을 크게 틀어 놓는 경향이 있지만 나와는 무난히 지내는 이웃이다.".to_string());
                         }
                     }
                     5 => {
                         let has_key = check_has_item(world, ITEM_MY_ROOM_KEY);
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.clear();
+                        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                            action_log.clear();
                             if has_key {
-                                console.add_message("과음한 탓에 마치 내가 열쇠는 잃어 버렸다가 찾은 느낌이다. 빨리 집에 들어가서 쉬어야겠다.".to_string());
-                                console.add_message("".to_string());
+                                action_log.add_monolog_message("과음한 탓에 마치 내가 열쇠는 잃어 버렸다가 찾은 느낌이다. 빨리 집에 들어가서 쉬어야겠다.".to_string());
+                                action_log.add_monolog_message("".to_string());
                             } else {
-                                console.add_message(
+                                action_log.add_monolog_message(
                                     "드디어 내집에 왔다. 열쇠를 사용해서 문을 열어야겠다."
                                         .to_string(),
                                 );
-                                console.add_message("".to_string());
-                                console.add_message("헉!!그런데 분명 내 주머니에 있어야 할 열쇠가 보이지 않는다. 어디서 흘렸지?".to_string());
-                                console.add_message("".to_string());
+                                action_log.add_monolog_message("".to_string());
+                                action_log.add_monolog_message("헉!!그런데 분명 내 주머니에 있어야 할 열쇠가 보이지 않는다. 어디서 흘렸지?".to_string());
+                                action_log.add_monolog_message("".to_string());
                             }
                         }
                     }
                     6 => {
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.clear();
-                            console.add_message("405호, 입구가 우리 집의 입구와 붙어 있다. 이사온지 6개월 정도 되었는데 자주 마주칠 것 같은 위치이지만 의외로 마주친 적은 거의 없다. 여자 두 명이서 자취를 하고 있다.".to_string());
+                        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                            action_log.clear();
+                            action_log.add_monolog_message("405호, 입구가 우리 집의 입구와 붙어 있다. 이사온지 6개월 정도 되었는데 자주 마주칠 것 같은 위치이지만 의외로 마주친 적은 거의 없다. 여자 두 명이서 자취를 하고 있다.".to_string());
                         }
                     }
                     7 => {
                         // [Tutorial] 'A' key action
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.add_message("[Tutorial] -- 'A'키로 동작을 하자".to_string());
-                            console.add_message("TIP: 일반 상황에서 'A'(action)키를 누르면, 자신이 향한 방향 앞에 있는 물체에 대한 행동을 취한다. 예를 들어 문 앞에서는 문을 열거나 닫을 수 있다.".to_string());
+                        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                            action_log.clear();
+                            action_log
+                                .add_help_message("[Tutorial] -- 'A'키로 동작을 하자".to_string());
+                            action_log.add_help_message("TIP: 일반 상황에서 'A'(action)키를 누르면, 자신이 향한 방향 앞에 있는 물체에 대한 행동을 취한다. 예를 들어 문 앞에서는 문을 열거나 닫을 수 있다.".to_string());
                         }
                     }
                     8 => {
                         // [Tutorial] 'W' key talk (Note: Game uses 'A' or 'Space' for talk too usually)
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console
-                                .add_message("[Tutorial] -- 'W'키로 대화 상대를 찾자".to_string());
-                            console.add_message("TIP: 'W'(who)키를 누르면 자기 주변에 대화 가능한 상대를 찾는다. 그리고 대화 상대를 찾은 후 'A'키를 누르면 그 사람과 대화를 할 수 있다.".to_string());
+                        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                            action_log.clear();
+                            action_log.add_help_message(
+                                "[Tutorial] -- 'W'키로 대화 상대를 찾자".to_string(),
+                            );
+                            action_log.add_help_message("TIP: 'W'(who)키를 누르면 자기 주변에 대화 가능한 상대를 찾는다. 그리고 대화 상대를 찾은 후 'A'키를 누르면 그 사람과 대화를 할 수 있다.".to_string());
                         }
                     }
                     9 => {
                         // Warp
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.clear();
-                            console.add_message("안으로 들어갑니다... (Map 02로 이동)".to_string());
+                        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+                            action_log.clear();
+                            action_log.add_monolog_message(
+                                "안으로 들어갑니다... (Map 02로 이동)".to_string(),
+                            );
                         }
 
                         // Items removal logic from Pascal
@@ -213,18 +221,18 @@ impl MapScript for Map01Script {
                 };
 
                 if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                    console.add_message(message.to_string());
-                    console.add_message("".to_string());
+                    console.add_event_message(message.to_string());
+                    console.add_event_message("".to_string());
                 }
             }
             EventType::Search | EventType::SearchQuery => match event_id {
                 1 => {
                     if event_type == EventType::SearchQuery {
                         if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.add_message(
+                            console.add_event_message(
                                 "캐비넷 안에 반짝이는 금속 조각이 보인다.".to_string(),
                             );
-                            console.add_message("".to_string());
+                            console.add_event_message("".to_string());
                         }
                     } else {
                         let has_unknown = check_has_item(world, ITEM_UNKNOWN_KEY);
@@ -233,14 +241,14 @@ impl MapScript for Map01Script {
                         if !has_unknown && !has_mykey {
                             if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
                                 console.clear();
-                                console.add_message("'이것은 열쇠인가?'".to_string());
-                                console.add_message("".to_string());
-                                console.add_message(
+                                console.add_event_message("'이것은 열쇠인가?'".to_string());
+                                console.add_event_message("".to_string());
+                                console.add_event_message(
                                     "나는 캐비넷 위의 열쇠를 집어서 주머니에 넣었다".to_string(),
                                 );
-                                console.add_message("".to_string());
-                                console.add_message("[의문의 열쇠 +1]".to_string());
-                                console.add_message("".to_string());
+                                console.add_event_message("".to_string());
+                                console.add_event_message("[의문의 열쇠 +1]".to_string());
+                                console.add_event_message("".to_string());
                             }
                             if let Some(mut action_queue) = world.get_resource_mut::<crate::systems::inventory::InventoryActionQueue>() {
                                     action_queue.push(crate::systems::inventory::InventoryAction::AddItem(
@@ -249,8 +257,8 @@ impl MapScript for Map01Script {
                                 }
                         } else {
                             if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                                console.add_message("캐비넷 안은 비어 있다.".to_string());
-                                console.add_message("".to_string());
+                                console.add_event_message("캐비넷 안은 비어 있다.".to_string());
+                                console.add_event_message("".to_string());
                             }
                         }
                     }
@@ -262,10 +270,10 @@ impl MapScript for Map01Script {
                     1 | 2 | 3 | 5 => {
                         if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
                             console.clear();
-                            console.add_message(
+                            console.add_event_message(
                                 "열쇠도 없는데 내가 이 문을 열 수 있을 리가 없다.".to_string(),
                             );
-                            console.add_message(
+                            console.add_event_message(
                                 "만약 이 문을 연다고 해도 나는 불법 침입죄에 해당한다.".to_string(),
                             );
                         }
@@ -300,13 +308,13 @@ impl MapScript for Map01Script {
                                 }
                             } else {
                                 if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                                    console.add_message(
+                                    console.add_event_message(
                                         "문이 잠겨 있으니 열쇠를 사용해서 열어야 한다.".to_string(),
                                     );
-                                    console.add_message(
+                                    console.add_event_message(
                                         "[Tutorial] -- 'Z'키로 손에 들 물건을 선택하자".to_string(),
                                     );
-                                    console.add_message("TIP: 'Z'키를 누르면 현재 지닌 물건 중에 손에 들 것을 선택한다. (구현 예정)".to_string());
+                                    console.add_event_message("TIP: 'Z'키를 누르면 현재 지닌 물건 중에 손에 들 것을 선택한다. (구현 예정)".to_string());
                                 }
                             }
                         }
@@ -314,9 +322,10 @@ impl MapScript for Map01Script {
                     6 => {
                         if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
                             console.clear();
-                            console
-                                .add_message("여기는 내가 방금 올라왔던 계단입구다.".to_string());
-                            console.add_message(
+                            console.add_event_message(
+                                "여기는 내가 방금 올라왔던 계단입구다.".to_string(),
+                            );
+                            console.add_event_message(
                                 "힘들게 여기까지 올라왔는데 다시 내려가고 싶지는 않다.".to_string(),
                             );
                         }

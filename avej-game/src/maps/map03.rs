@@ -1,6 +1,6 @@
 use super::MapScript;
 use crate::resources::{EventType, MapData, MapEvent};
-use crate::ui::ConsoleLog;
+use crate::ui::console::{ActionLog, ConsoleLog};
 use bevy::prelude::*;
 
 // WideString Map Data (UTF-8) - Converted from map03.pas MAP_DATA_03
@@ -93,9 +93,10 @@ impl MapScript for Map03Script {
             time_events.register(60, 1);
         }
 
-        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-            console.add_message("System: Map03 (Desert) Loaded.".to_string());
-            console.add_message(
+        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+            action_log.clear();
+            action_log.add_monolog_message("System: Map03 (Desert) Loaded.".to_string());
+            action_log.add_monolog_message(
                 "나지막한 구릉이 이어지는 사막이다. ... 어디선가 구슬픈 모랫바람 소리가 들려온다."
                     .to_string(),
             );
@@ -111,9 +112,10 @@ impl MapScript for Map03Script {
                 if event_id == 1 {
                     // Changing channels / Warp back
                     if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                        console
-                            .add_message("리모콘의 채널을 돌렸다. ... 지지지직 ...!!!".to_string());
-                        console.add_message(
+                        console.add_event_message(
+                            "리모콘의 채널을 돌렸다. ... 지지지직 ...!!!".to_string(),
+                        );
+                        console.add_event_message(
                             "System: 원래 세계로 돌아갑니다... (Map 02로 이동 예정)".to_string(),
                         );
                     }

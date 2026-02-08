@@ -1,4 +1,5 @@
 use crate::resources::EventType;
+use crate::ui::console::ActionLog;
 use bevy::prelude::*;
 
 /// Map Script Interface
@@ -11,7 +12,7 @@ pub trait MapScript: Send + Sync {
 
     /// Called when the map is unloaded.
     /// Use for cleanup if necessary.
-    fn on_unload(&mut self, world: &mut World) {}
+    fn on_unload(&mut self, _world: &mut World) {}
 
     /// Called when a map event is triggered (e.g., Look, Search, Open, Touch).
     /// event_id: The ID of the event from map data.
@@ -65,8 +66,8 @@ pub fn setup_initial_map_exclusive(world: &mut World) {
     world.insert_resource(CurrentMapScript(script));
 
     // Log
-    if let Some(mut console) = world.get_resource_mut::<crate::ui::ConsoleLog>() {
-        console.add_message("System: Initial Map Script (Map01) Loaded.".to_string());
+    if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+        action_log.add_message("System: Initial Map Script (Map01) Loaded.".to_string());
     }
 }
 
@@ -78,7 +79,6 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
 
     // 1. Collect triggers
     let mut triggers = Vec::new();
-    let mut talk_trigger = None;
 
     // --- On Trigger ---
     let mut player_pos = None;
@@ -109,74 +109,115 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     }
 
     // --- Input Triggers (Action, Search, Read, Open) ---
-    let keyboard = world.get_resource::<ButtonInput<KeyCode>>().unwrap();
-    let focus_cache = world
-        .get_resource::<crate::components::FocusCache>()
-        .unwrap();
+    let (ui_look, ui_talk, ui_search, ui_action, ui_inventory, ui_system) = {
+        let mut queue = world.resource_mut::<crate::ui::input::UiActionQueue>();
+        let mut l = false;
+        let mut t = false;
+        let mut s = false;
+        let mut a = false;
+        let mut inv = false;
+        let mut sys = false;
+        for action in queue.actions.drain(..) {
+            // Debug: println!("[UI] Action Queue: {:?}", action);
+            match action {
+                crate::ui::input::ButtonAction::Look => l = true,
+                crate::ui::input::ButtonAction::Talk => t = true,
+                crate::ui::input::ButtonAction::Search => s = true,
+                crate::ui::input::ButtonAction::Action => a = true,
+                crate::ui::input::ButtonAction::Inventory => inv = true,
+                crate::ui::input::ButtonAction::System => sys = true,
+            }
+        }
+        (l, t, s, a, inv, sys)
+    };
 
-    // Check if we have a valid focus type (not None)
-    if focus_cache.focus_type != crate::components::FocusType::None {
-        let mut trigger_type = None;
-        let mut auto_toggle_door = false;
-        let focus_pos = focus_cache.last_target;
+    if ui_inventory {
+        if let Some(mut console) = world.get_resource_mut::<crate::ui::ConsoleLog>() {
+            console.add_event_message("System: Inventory toggled (UI)".to_string());
+        }
+    }
+    if ui_system {
+        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+            action_log.add_help_message("System: Settings menu (UI)".to_string());
+        }
+    }
 
-        if keyboard.just_pressed(KeyCode::KeyA)
+    let mut talk_trigger = None;
+    let (trigger_type, auto_toggle_door, focus_pos) = {
+        let keyboard = world.resource::<ButtonInput<KeyCode>>();
+        let focus_cache = world.resource::<crate::components::FocusCache>();
+        let mut tt = None;
+        let mut auto_door = false;
+
+        // Universal Action Trigger (A Key, UI Action Button, Enter, Space)
+        let universal_action = keyboard.just_pressed(KeyCode::KeyA)
             || keyboard.just_pressed(KeyCode::Enter)
             || keyboard.just_pressed(KeyCode::Space)
-        {
-            match focus_cache.focus_type {
-                crate::components::FocusType::Action => trigger_type = Some(EventType::Action),
-                crate::components::FocusType::Open => {
-                    // Pascal logic: if Open event exists, trigger it. Otherwise, auto-toggle door.
-                    if focus_cache.event_id.is_some() {
-                        trigger_type = Some(EventType::Open);
-                    } else {
-                        // No Open event registered - auto-toggle door (Pascal default behavior)
-                        auto_toggle_door = true;
+            || ui_action;
+
+        if focus_cache.focus_type != crate::components::FocusType::None {
+            if universal_action {
+                // 'A' key / Action button triggers WHATEVER is in focus
+                match focus_cache.focus_type {
+                    crate::components::FocusType::Action => tt = Some(EventType::Action),
+                    crate::components::FocusType::Search => tt = Some(EventType::Search),
+                    crate::components::FocusType::Look => tt = Some(EventType::Read),
+                    crate::components::FocusType::Open => {
+                        if focus_cache.event_id.is_some() {
+                            tt = Some(EventType::Open);
+                        } else {
+                            auto_door = true;
+                        }
+                    }
+                    crate::components::FocusType::Talk => {
+                        if let Some(npc_id) = focus_cache.npc_id {
+                            talk_trigger = Some((npc_id as i32, "hello".to_string()));
+                        }
+                    }
+                    _ => {}
+                }
+            } else {
+                // Specialized Buttons
+                if ui_talk || keyboard.just_pressed(KeyCode::KeyW) {
+                    if focus_cache.focus_type == crate::components::FocusType::Talk {
+                        if let Some(npc_id) = focus_cache.npc_id {
+                            talk_trigger = Some((npc_id as i32, "hello".to_string()));
+                        }
+                    }
+                } else if ui_search || keyboard.just_pressed(KeyCode::KeyS) {
+                    if focus_cache.focus_type == crate::components::FocusType::Search {
+                        tt = Some(EventType::Search);
+                    }
+                } else if ui_look || keyboard.just_pressed(KeyCode::KeyR) {
+                    if focus_cache.focus_type == crate::components::FocusType::Look {
+                        tt = Some(EventType::Read);
                     }
                 }
-                crate::components::FocusType::Talk => {
-                    if let Some(npc_id) = focus_cache.npc_id {
-                        // Use npc_id from cache directly
-                        talk_trigger = Some((npc_id as i32, "hello".to_string()));
-                    }
-                }
-                _ => {}
-            }
-        } else if keyboard.just_pressed(KeyCode::KeyS) {
-            if focus_cache.focus_type == crate::components::FocusType::Search {
-                trigger_type = Some(EventType::Search);
-            }
-        } else if keyboard.just_pressed(KeyCode::KeyR) {
-            if focus_cache.focus_type == crate::components::FocusType::Look {
-                trigger_type = Some(EventType::Read);
             }
         }
+        (tt, auto_door, focus_cache.last_target)
+    };
 
-        // Handle event triggers
-        if let Some(tt) = trigger_type {
-            if let Some(eid) = focus_cache.event_id {
-                triggers.push((tt, eid));
-            }
+    if let Some(tt) = trigger_type {
+        if let Some(eid) = world.resource::<crate::components::FocusCache>().event_id {
+            triggers.push((tt, eid));
         }
+    }
 
-        // Handle automatic door toggle (Pascal: tile := tile xor $01)
-        if auto_toggle_door {
-            if let Some((door_x, door_y)) = focus_pos {
-                // Get current tile ID
-                let current_tile = world
-                    .get_resource::<crate::resources::MapData>()
-                    .and_then(|md| md.get_tile(door_x, door_y));
+    // Handle automatic door toggle
+    if auto_toggle_door {
+        if let Some((door_x, door_y)) = focus_pos {
+            let current_tile = world
+                .get_resource::<crate::resources::MapData>()
+                .and_then(|md| md.get_tile(door_x, door_y));
 
-                if let Some(tile_id) = current_tile {
-                    // Use helper function: updates MapData + Sprite immediately
-                    crate::resources::MapData::set_tile_and_update_sprite(
-                        world,
-                        door_x,
-                        door_y,
-                        tile_id ^ 1, // XOR 1 to toggle between CLOSE and OPEN
-                    );
-                }
+            if let Some(tile_id) = current_tile {
+                crate::resources::MapData::set_tile_and_update_sprite(
+                    world,
+                    door_x,
+                    door_y,
+                    tile_id ^ 1,
+                );
             }
         }
     }
@@ -198,8 +239,6 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     }
 
     // 2. Execute triggers
-    // ... existing code ...
-
     if !triggers.is_empty() || talk_trigger.is_some() {
         world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
             let script = &mut script_res.0;

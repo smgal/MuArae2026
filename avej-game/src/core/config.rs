@@ -31,7 +31,7 @@ pub const PLAYER_MOVE_SPEED: f32 = 120.0;
 
 /// 초기 기본 테마 설정 (시스템 전역)
 /// "green", "vermilion", "white" 중 하나를 설정하세요.
-pub const DEFAULT_THEME: &str = "vermilion";
+pub const DEFAULT_THEME: &str = "green";
 
 use bevy::prelude::Color;
 
