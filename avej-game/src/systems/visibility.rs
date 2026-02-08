@@ -78,7 +78,7 @@ pub fn visibility_system(
         // (기존에 차단하던 54~71 오브젝트는 시야 통과됨)
         
         let is_wall = if let Some(tile_id) = map.get_tile(cx as u32, cy as u32) {
-             (tile_id >= 18 && tile_id <= 53) && !matches!(tile_id, 37 | 39 | 41 | 43)
+             !crate::core::tiles::is_transmittable_tile(tile_id)
         } else {
             false 
         };

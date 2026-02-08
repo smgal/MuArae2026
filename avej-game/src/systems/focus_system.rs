@@ -143,12 +143,10 @@ fn check_focus_at_tile_with_details(
     }
     
     // 우선순위 2: Door tiles (Pascal: in SET_OBJ_DOOR)
-    // Check if tile is a door (OBJ_DOOR_BASE=36 to OBJ_DOOR_END=53)
     if let Some(tile_id) = map_data.get_tile(tile_x, tile_y) {
-        const OBJ_DOOR_BASE: u32 = 36;
-        const OBJ_DOOR_END: u32 = 43; // Total 8 doors
+        use crate::core::tiles::*;
         
-        if tile_id >= OBJ_DOOR_BASE && tile_id <= OBJ_DOOR_END {
+        if tile_id >= OBJ_DOOR_BASE && tile_id <= OBJ_DOOR_NAMED_OPEN { // 36..43
             // Check if there's an Open event registered for this tile
             let open_event_id = map_data.events.iter()
                 .find(|e| e.pos.0 == tile_x && e.pos.1 == tile_y && matches!(e.event_type, crate::resources::EventType::Open))

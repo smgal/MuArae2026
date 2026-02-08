@@ -221,9 +221,8 @@ pub fn render_map_tiles(
                     crate::components::TilePosition { x, y }, // Track tile position for updates
                 ));
 
-                // Only walls (18~35) and doors (36~43) cast shadows, not objects (44~71)
-                // Exclude open doors: 37, 39, 41, 43
-                if tile_id >= 18 && tile_id < 44 && !matches!(tile_id, 37 | 39 | 41 | 43) {
+                // 그림자를 생성해야 하는 타일인지 확인 (시야를 막는 타일만 그림자 생성)
+                if !crate::core::tiles::is_transmittable_tile(tile_id) {
                     entity_cmds.insert(crate::systems::shadow::ShadowCaster {
                          tile_x: x as i32,
                          tile_y: y as i32,

@@ -6,6 +6,7 @@ pub mod constants;
 pub mod config;
 pub mod game_state;
 pub mod theme;
+pub mod tiles;
 
 
 pub use config::*;

@@ -9,42 +9,18 @@ use crate::core::constants::{TILE_WIDTH, TILE_HEIGHT};
 pub const PLAYER_HALF_W: f32 = TILE_WIDTH / 2.0 - 2.0;  // 12.0 (To allow passing through gaps)
 pub const PLAYER_HALF_H: f32 = TILE_HEIGHT / 2.0 - 2.0; // 14.0
 
-// 원본 UConfig.pas 상수 (BLOCK_W_PITCH = 18)
-const FLOOR_END: u32 = 1 * 18 - 1 - 4;           // 13
-const STAIRS_BASE: u32 = FLOOR_END + 1;           // 14
-const STAIRS_END: u32 = 1 * 18 - 1;               // 17
-const WALL_BASE: u32 = 1 * 18;                    // 18
-const WALL_END: u32 = 2 * 18 - 1;                 // 35
-const OBJ_DOOR_BASE: u32 = 2 * 18;                // 36
-const OBJ_DOOR_END: u32 = 2 * 18 + 7;             // 43 (Total 8 doors)
-const OBJ_DOOR_WINDOWED_OPEN: u32 = OBJ_DOOR_BASE + 1;  // 37
-const OBJ_DOOR_OPEN: u32 = OBJ_DOOR_BASE + 3;           // 39
-const OBJ_DOOR_LOCKED_OPEN: u32 = OBJ_DOOR_BASE + 5;    // 41
-const OBJ_DOOR_NAMED_OPEN: u32 = OBJ_DOOR_BASE + 7;     // 43
+use crate::core::tiles;
 
 /// 타일이 이동 가능한지 (원본 MOVEABLE_TILE_SET)
 pub fn is_tile_moveable(tile_id: u32) -> bool {
-    if tile_id <= FLOOR_END {
-        return true;
-    }
-    if tile_id >= STAIRS_BASE && tile_id <= STAIRS_END {
-        return true;
-    }
-    if tile_id == OBJ_DOOR_WINDOWED_OPEN
-        || tile_id == OBJ_DOOR_OPEN
-        || tile_id == OBJ_DOOR_LOCKED_OPEN
-        || tile_id == OBJ_DOOR_NAMED_OPEN
-    {
-        return true;
-    }
-    false
+    tiles::is_moveable_tile(tile_id)
 }
 
 /// 타일이 벽인지 (원본 IsWall)
 #[allow(dead_code)]
 pub fn is_tile_wall(tile_id: u32) -> bool {
-    (tile_id >= WALL_BASE && tile_id <= WALL_END)
-        || (tile_id >= OBJ_DOOR_BASE && tile_id <= OBJ_DOOR_END)
+    // 원본 IsWall: [WALL_BASE..WALL_END, OBJ_DOOR_BASE..OBJ_DOOR_END]
+    (tile_id >= 18 && tile_id <= 35) || (tile_id >= 36 && tile_id <= 53)
 }
 
 /// 월드 좌표 → 타일 좌표 (Y축: Bevy 위가 +, 맵은 아래가 +)
