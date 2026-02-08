@@ -57,7 +57,6 @@ impl Plugin for GamePlugin {
                 (
                     crate::systems::inventory::inventory_system,
                     crate::ui::inventory::inventory_ui_system,
-                    crate::ui::update_camera_viewport,
                     crate::systems::save_load_system::restore_loaded_data_system,
                     crate::systems::save_load_system::save_game_system,
                     crate::systems::save_load_system::load_game_system,
@@ -70,6 +69,7 @@ impl Plugin for GamePlugin {
                     update_map_tiles_system, // Update tile sprites when MapData changes
                 ),
             )
+            .add_systems(PostUpdate, crate::ui::update_camera_viewport)
             .add_systems(
                 Update,
                 (
@@ -84,6 +84,9 @@ impl Plugin for GamePlugin {
                     crate::ui::console::test_log_system,
                     crate::ui::console::console_scroll_system,
                     crate::ui::console::console_auto_scroll_system,
+                    crate::ui::console::action_log_update_system, // ActionLog 시스템 추가
+                    crate::ui::console::action_log_scroll_system,
+                    crate::ui::console::action_log_auto_scroll_system,
                 ),
             )
             .add_systems(
@@ -98,6 +101,7 @@ impl Plugin for GamePlugin {
             .add_systems(PreUpdate, crate::maps::handle_map_triggers_exclusive);
 
         app.insert_resource(crate::systems::inventory::InventoryActionQueue::default())
-            .insert_resource(crate::ui::ConsoleLog::new());
+            .insert_resource(crate::ui::console::ConsoleLog::new())
+            .insert_resource(crate::ui::console::ActionLog::default()); // ActionLog 추가
     }
 }

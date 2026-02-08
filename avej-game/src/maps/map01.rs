@@ -1,6 +1,6 @@
 use super::MapScript;
 use crate::resources::{EventType, MapData, TimeEvents};
-use crate::ui::ConsoleLog;
+use crate::ui::console::{ActionLog, ConsoleLog}; // ActionLog 추가
 use bevy::prelude::*;
 
 // WideString Map Data (UTF-8) - Ported from map01.pas MAP_DATA_01W
@@ -74,13 +74,17 @@ impl MapScript for Map01Script {
         // 1. 공통 로더를 사용하여 맵 데이터(타일, 이벤트, NPC) 초기화
         crate::maps::load_map_data_common(world, MAP_DATA, MAP_EVENTS, MAP_NPCS);
 
-        // 2. Console messages (original InitProc01 logic)
+        // 2. Console messages
         if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
             console.add_message("".to_string());
             console.add_message("(ESC to Exit)".to_string());
             console.add_message("Move with Arrow Keys to handle events".to_string());
-            console.add_message("[Tutorial] Map Loaded".to_string());
-            console.add_message("System: Map01 loaded from code (widestring)".to_string());
+        }
+
+        // 3. Action Log messages (System info & Tutorials)
+        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+            action_log.add_message("[Tutorial] Map Loaded".to_string());
+            action_log.add_message("System: Map01 loaded from code (widestring)".to_string());
         }
 
         // 6. Register Time Event (InitProc01 equivalent: 100 ticks later, event ID 1)
