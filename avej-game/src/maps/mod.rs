@@ -182,21 +182,18 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     }
 
     // --- Time Triggers ---
-    // Extract delta_secs before mutable borrow
-    let delta_secs = world.get_resource::<Time>().unwrap().delta_secs();
-    let delta_ticks = (delta_secs * 20.0) as u64;
+    if let Some(time) = world.get_resource::<Time>() {
+        let delta_secs = time.delta_secs();
 
-    if let Some(mut time_events) =
-        world.get_resource_mut::<crate::resources::time_events::TimeEvents>()
-    {
-        // Increment ticks based on time delta (approx 20 ticks per second)
-        for _ in 0..delta_ticks {
-            time_events.increment_tick();
-        }
+        if let Some(mut time_events) =
+            world.get_resource_mut::<crate::resources::time_events::TimeEvents>()
+        {
+            time_events.update(delta_secs);
 
-        let processed = time_events.check();
-        for eid in processed {
-            triggers.push((EventType::Time, eid));
+            let processed = time_events.check();
+            for eid in processed {
+                triggers.push((EventType::Time, eid));
+            }
         }
     }
 

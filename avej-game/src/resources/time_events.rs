@@ -13,7 +13,7 @@ pub struct TimeEvent {
 
 /// 시간 이벤트 관리 리소스
 /// 원본: TTileMapHeader.timeEvent 배열
-#[derive(Resource, Default)]
+#[derive(Resource)]
 pub struct TimeEvents {
     /// 시간 이벤트 리스트 (시간 순서대로 정렬됨)
     pub events: Vec<TimeEvent>,
@@ -21,6 +21,14 @@ pub struct TimeEvents {
     pub current_tick: u64,
     /// 최대 이벤트 수 (원본: MAX_TIME_EVENT = 10)
     pub max_events: usize,
+    /// 시간 누적 (초 단위)
+    pub accumulator: f32,
+}
+
+impl Default for TimeEvents {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl TimeEvents {
@@ -29,7 +37,18 @@ impl TimeEvents {
         Self {
             events: Vec::new(),
             current_tick: 0,
-            max_events: 10, // 원본: MAX_TIME_EVENT = 10
+            max_events: 10,
+            accumulator: 0.0,
+        }
+    }
+
+    /// 시간 흐름 업데이트 (delta_seconds: 지난 시간 초)
+    /// 0.05초(20Hz)마다 1틱씩 증가시킵니다.
+    pub fn update(&mut self, dt: f32) {
+        self.accumulator += dt;
+        while self.accumulator >= 0.05 {
+            self.accumulator -= 0.05;
+            self.increment_tick();
         }
     }
 
