@@ -1,25 +1,31 @@
 //! 플레이어 이동: 원본 UPlayer.Move(dx,dy) — 이동 가능할 때만 위치 갱신 (바운스 없음).
 
-use bevy::prelude::*;
-use crate::components::{Player, TilePosition, Direction};
+use crate::components::{Direction, Player, TilePosition};
 use crate::core::PLAYER_MOVE_SPEED;
 use crate::resources::map_data::MapData;
-use std::collections::HashSet;
 use crate::systems::collision::{check_moveable_rect_with_npcs, world_to_tile};
+use bevy::prelude::*;
+use std::collections::HashSet;
 
 pub fn player_input_system(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     map_data: Res<MapData>,
-    mut query: Query<(&mut Transform, &mut TilePosition, &mut Direction, &mut crate::components::InputDirection, &mut Player)>,
+    mut query: Query<(
+        &mut Transform,
+        &mut TilePosition,
+        &mut Direction,
+        &mut crate::components::InputDirection,
+        &mut Player,
+    )>,
     npc_query: Query<&TilePosition, (With<crate::components::Npc>, Without<Player>)>,
     time: Res<Time>,
 ) {
     // Collect NPC positions for collision
-    let npc_positions: HashSet<(u32, u32)> = npc_query.iter()
-        .map(|pos| (pos.x, pos.y))
-        .collect();
+    let npc_positions: HashSet<(u32, u32)> = npc_query.iter().map(|pos| (pos.x, pos.y)).collect();
 
-    for (mut transform, mut tile_pos, mut direction, mut input_direction, mut player) in query.iter_mut() {
+    for (mut transform, mut tile_pos, mut direction, mut input_direction, mut player) in
+        query.iter_mut()
+    {
         let mut move_direction = Vec2::ZERO;
         let mut has_input = false;
 
@@ -58,19 +64,22 @@ pub fn player_input_system(
             continue;
         }
 
-        // FixedUpdate ensures delta_secs is 1/60.
-        // Speed 120 * 1/60 = 2.0 pixels per frame exactly.
-        
+        // FixedUpdate ensures consistent step.
+        // Speed 120 * (1/60) = 2.0 pixels per frame exactly.
+
+        // Use fixed timestep for deterministic movement
+        let dt = crate::core::config::FIXED_TIMESTEP;
+
         let movement = if move_direction.length() > 0.0 {
-             move_direction.normalize() * PLAYER_MOVE_SPEED * time.delta_secs()
+            move_direction.normalize() * PLAYER_MOVE_SPEED * dt
         } else {
-             Vec2::ZERO
+            Vec2::ZERO
         };
 
         // Sliding Logic with direct integer steps (guaranteed by FixedUpdate + 120 speed)
         let mut final_x = transform.translation.x;
         let mut final_y = transform.translation.y;
-        
+
         // Try X movement
         if movement.x != 0.0 {
             let next_x_pos = Vec2::new(final_x + movement.x, final_y);
@@ -78,7 +87,7 @@ pub fn player_input_system(
                 final_x += movement.x;
             }
         }
-        
+
         // Try Y movement
         if movement.y != 0.0 {
             let next_y_pos = Vec2::new(final_x, final_y + movement.y);
@@ -92,17 +101,25 @@ pub fn player_input_system(
         let old_y = transform.translation.y;
         transform.translation.x = final_x;
         transform.translation.y = final_y;
-        
+
         // Update Direction based on actual movement
         let dx = final_x - old_x;
         let dy = final_y - old_y;
         if dx.abs() > dy.abs() {
-            *direction = if dx > 0.0 { Direction::Right } else { Direction::Left };
+            *direction = if dx > 0.0 {
+                Direction::Right
+            } else {
+                Direction::Left
+            };
         } else if dy.abs() > 0.0 {
-            *direction = if dy > 0.0 { Direction::Up } else { Direction::Down };
+            *direction = if dy > 0.0 {
+                Direction::Up
+            } else {
+                Direction::Down
+            };
         }
         // If no movement, Direction stays the same (last movement direction)
-        
+
         // Update Tile Position only if changed
         let (next_tx, next_ty) = world_to_tile(transform.translation.truncate(), map_data.height);
         if tile_pos.x != next_tx || tile_pos.y != next_ty {
@@ -111,4 +128,3 @@ pub fn player_input_system(
         }
     }
 }
-
