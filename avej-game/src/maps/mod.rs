@@ -198,7 +198,9 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     }
 
     // 2. Execute triggers
-    if !triggers.is_empty() || talk_trigger.is_some() {
+    // ... existing code ...
+
+    if !triggers.is_empty() {
         world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
             let script = &mut script_res.0;
 
@@ -214,5 +216,140 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                 }
             }
         });
+    }
+}
+
+/// 공통: 맵 데이터(ASCII, 이벤트, NPC)를 받아서 MapData 리소스를 초기화하는 함수
+pub fn load_map_data_common(
+    world: &mut World,
+    map_ascii: &[&str],
+    raw_events: &[(u32, u32, EventType, i32, i32)],
+    raw_npcs: &[(u32, u32, i32, &str)],
+) {
+    use crate::resources::{MapData, MapEvent, NPCSpawn};
+
+    // 1. Parse ASCII Parsing
+    let mut tiles: Vec<Vec<u32>> = Vec::new();
+    let height = map_ascii.len();
+
+    // 최대 너비 계산
+    let width = map_ascii
+        .iter()
+        .map(|row| row.chars().count())
+        .max()
+        .unwrap_or(0);
+
+    for row in map_ascii {
+        let mut row_tiles = Vec::new();
+        for ch in row.chars() {
+            row_tiles.push(char_to_tile_id(ch));
+        }
+        // 너비 맞추기 (Padding)
+        while row_tiles.len() < width {
+            row_tiles.push(0);
+        }
+        tiles.push(row_tiles);
+    }
+
+    // 2. Events 생성
+    let events: Vec<MapEvent> = raw_events
+        .iter()
+        .map(|(x, y, event_type, id, flag)| MapEvent {
+            pos: (*x, *y),
+            event_type: *event_type,
+            id: *id,
+            flag: *flag,
+        })
+        .collect();
+
+    // 3. NPC 생성
+    let npcs: Vec<NPCSpawn> = raw_npcs
+        .iter()
+        .map(|(x, y, char_type, name)| NPCSpawn {
+            pos: (*x, *y),
+            char_type: *char_type,
+            name: name.to_string(),
+        })
+        .collect();
+
+    // 4. MapData 리소스 업데이트
+    if let Some(mut map_data) = world.get_resource_mut::<MapData>() {
+        map_data.tiles = tiles;
+        map_data.events = events;
+        map_data.npcs = npcs;
+        map_data.width = width as u32;
+        map_data.height = height as u32;
+    }
+}
+
+/// Convert Unicode character to tile ID
+/// Mapping: ASCII → WideString → Tile ID
+pub fn char_to_tile_id(c: char) -> u32 {
+    // 간단한 매핑만 유지하고 복잡한 건 상수를 참조
+    match c {
+        // Floors
+        '　' => 0,
+        '▣' => 1,
+        '⊙' => 2,
+        '▒' => 3,
+        '∴' => 4,
+        'Θ' => 5,
+        '※' => 7,
+        'Γ' => 8,
+
+        // Walls
+        '▦' => 18,
+        '▩' => 19,
+        '▤' => 20,
+        '▥' => 27,
+        '◁' => 21,
+        '＜' => 23,
+        '≪' => 25,
+
+        // Doors
+        'Ｎ' => 42,
+        '＃' => 36,
+        '３' => 37,
+        '＊' => 38,
+        '８' => 39,
+        '！' => 40,
+        '１' => 41,
+        '□' => 44,
+
+        // Objects
+        '♧' => 54,
+        'Ⅱ' => 55,
+        '∂' => 56,
+        '￡' => 59,
+        '￥' => 68,
+        'п' => 66,
+        '◆' => 57,
+        '〔' => 58,
+        '‡' => 59,
+        '〕' => 60,
+        '∏' => 61,
+        'Œ' => 62,
+        '♀' => 63,
+        '〓' => 64,
+        '◇' => 65,
+        'Ⅹ' => 69,
+        'ⅹ' => 70,
+        '♣' => 71,
+        '♠' => 72,
+        '㉺' => 75,
+        '㈚' => 76,
+        '▲' => 75,
+
+        // Moveable
+        '≠' => 144,
+        '€' => 145,
+
+        // Stairs
+        '↖' => 14,
+        '↗' => 15,
+        '↙' => 16,
+        '↘' => 17,
+
+        _ => 0,
     }
 }
