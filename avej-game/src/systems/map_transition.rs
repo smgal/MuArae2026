@@ -10,7 +10,7 @@ pub fn map_transition_system(
     mut transition: ResMut<MapTransition>,
     map_entities: Query<Entity, With<MapEntity>>,
     mut player_query: Query<(&mut Transform, &mut TilePosition), With<Player>>,
-    mut current_map_data: Option<ResMut<MapData>>, // MapData might not exist initially? No, setup_map_system adds it.
+    current_map_data: Option<ResMut<MapData>>, // MapData might not exist initially? No, setup_map_system adds it.
     tile_sheet: Option<Res<crate::resources::tile_sheet::TileSheet>>, // Needed for rendering (passed to render_map_tiles)
     images: Res<Assets<Image>>,
     screen_color: Res<crate::resources::screen_color::ScreenColorMask>,

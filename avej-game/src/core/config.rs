@@ -32,3 +32,13 @@ pub const PLAYER_MOVE_SPEED: f32 = 120.0;
 /// 초기 기본 테마 설정 (시스템 전역)
 /// "green", "vermilion", "white" 중 하나를 설정하세요.
 pub const DEFAULT_THEME: &str = "vermilion";
+
+use bevy::prelude::Color;
+
+/// UI 기본 배경색
+pub const UI_BG_COLOR: Color = Color::srgb(0.1, 0.1, 0.1);
+
+/// UI 경계선(창 분할선) 색상
+/// 개발 중에는 구분하기 위해 회색(0.5, 0.5, 0.5)을 사용하지만,
+/// 최종 배포 시에는 검은색(0.0, 0.0, 0.0) 또는 배경색과 동일하게 설정할 수 있음.
+pub const UI_BORDER_COLOR: Color = Color::srgb(0.1, 0.1, 0.1);

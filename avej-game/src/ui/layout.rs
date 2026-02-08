@@ -5,8 +5,7 @@ use crate::ui::console::ConsoleScrollContainer;
 use crate::ui::input::{ButtonAction, InputButton};
 use crate::ui::status::{StatusTextHp, StatusTextMp, StatusTextName};
 
-pub const UI_BG_COLOR: Color = Color::srgb(0.1, 0.1, 0.1);
-pub const UI_BORDER_COLOR: Color = Color::srgb(0.5, 0.5, 0.5);
+use crate::core::config::{UI_BG_COLOR, UI_BORDER_COLOR};
 
 /// UI 레이아웃 설정 시스템
 pub fn setup_ui_layout_system(mut commands: Commands, asset_server: Res<AssetServer>) {

@@ -12,6 +12,7 @@ pub use crate::core::theme::ThemePalette;
 #[derive(Resource)]
 pub struct ScreenColorMask {
     pub color: Color,
+    #[allow(dead_code)]
     pub theme: ScreenColor,
     pub palette: ThemePalette,
 }
@@ -29,6 +30,7 @@ impl Default for ScreenColorMask {
 }
 
 impl ScreenColorMask {
+    #[allow(dead_code)]
     pub fn set_theme(&mut self, theme: ScreenColor) {
         self.theme = theme;
         self.palette = theme.get_palette();

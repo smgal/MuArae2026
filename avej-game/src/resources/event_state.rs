@@ -10,6 +10,7 @@ pub struct EventFlags {
 
 impl EventFlags {
     /// 새 이벤트 플래그 리소스 생성
+    #[allow(dead_code)]
     pub fn new() -> Self {
         Self {
             flags: std::collections::HashMap::new(),
@@ -27,6 +28,7 @@ impl EventFlags {
     }
 
     /// 이벤트가 활성화되어 있는지 확인
+    #[allow(dead_code)]
     pub fn is_event_active(&self, event_id: i32) -> bool {
         self.get_flag(event_id)
     }
@@ -34,11 +36,13 @@ impl EventFlags {
 
 /// 현재 활성화된 이벤트 리소스
 #[derive(Resource, Default)]
+#[allow(dead_code)]
 pub struct ActiveEvents {
     /// 현재 위치의 활성 이벤트 리스트
     pub events: Vec<MapEvent>,
 }
 
+#[allow(dead_code)]
 impl ActiveEvents {
     pub fn new() -> Self {
         Self { events: Vec::new() }

@@ -54,4 +54,13 @@ impl Inventory {
     pub fn has_item(&self, item_id: u32) -> bool {
         self.items.iter().any(|item| item.item_id == item_id)
     }
+
+    /// 특정 ID의 아이템을 찾아 제거 (첫 번째 발견된 것만)
+    pub fn remove_item_by_id(&mut self, item_id: u32) -> Option<Item> {
+        if let Some(index) = self.items.iter().position(|item| item.item_id == item_id) {
+            Some(self.items.remove(index))
+        } else {
+            None
+        }
+    }
 }

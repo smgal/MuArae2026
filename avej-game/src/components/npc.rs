@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 /// NPC 마커 컴포넌트
 #[derive(Component, Debug, Clone)]
+#[allow(dead_code)]
 pub struct Npc {
     /// NPC 이름 (대화/표시용)
     pub name: String,
@@ -18,6 +19,7 @@ pub struct NpcId(pub u32);
 
 /// NPC 타일 위치 (플레이어와 동일한 TilePosition 사용 가능하나, NPC 전용으로 구분)
 #[derive(Component, Debug, Clone, Copy)]
+#[allow(dead_code)]
 pub struct NpcTilePosition {
     pub x: u32,
     pub y: u32,

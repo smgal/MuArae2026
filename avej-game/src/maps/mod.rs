@@ -82,7 +82,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
 
     // --- On Trigger ---
     let mut player_pos = None;
-    if let Some(mut query) = world
+    if let Some(query) = world
         .query_filtered::<&TilePosition, With<crate::components::Player>>()
         .iter(world)
         .next()
@@ -138,7 +138,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                 crate::components::FocusType::Talk => {
                     if let Some(npc_id) = focus_cache.npc_id {
                         // Use npc_id from cache directly
-                        talk_trigger = Some((npc_id as i32, "GREETING".to_string()));
+                        talk_trigger = Some((npc_id as i32, "hello".to_string()));
                     }
                 }
                 _ => {}
@@ -200,7 +200,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     // 2. Execute triggers
     // ... existing code ...
 
-    if !triggers.is_empty() {
+    if !triggers.is_empty() || talk_trigger.is_some() {
         world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
             let script = &mut script_res.0;
 

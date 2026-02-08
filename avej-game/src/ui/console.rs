@@ -20,7 +20,7 @@ pub struct ConsoleMessage {
 pub struct ConsoleLog {
     pub messages: Vec<ConsoleMessage>,
     pub scroll_offset: f32, // 픽셀 단위 스크롤 오프셋 (현재는 사용 안함)
-    pub auto_scroll: bool,  // 새 메시지 추가 시 하단으로 이동할지 여부
+    pub auto_scroll_delay: Option<u32>, // 새 메시지 추가 시 하단으로 이동 (프레임 딜레이)
 }
 
 impl Default for ConsoleLog {
@@ -28,7 +28,7 @@ impl Default for ConsoleLog {
         Self {
             messages: Vec::new(),
             scroll_offset: 0.0,
-            auto_scroll: false,
+            auto_scroll_delay: None,
         }
     }
 }
@@ -47,7 +47,7 @@ impl ConsoleLog {
             }],
         });
         println!("[CONSOLE] {}", msg);
-        self.auto_scroll = true; // 새 메시지 추가 시 자동 스크롤
+        self.auto_scroll_delay = Some(2); // UI 레이아웃 계산을 위해 2프레임 대기
         self.trim_messages();
     }
 
@@ -62,7 +62,7 @@ impl ConsoleLog {
         println!("[CONSOLE] {}", combined_text);
 
         self.messages.push(ConsoleMessage { sections });
-        self.auto_scroll = true; // 새 메시지 추가 시 자동 스크롤
+        self.auto_scroll_delay = Some(2); // UI 레이아웃 계산을 위해 2프레임 대기
         self.trim_messages();
     }
 
@@ -76,7 +76,7 @@ impl ConsoleLog {
     pub fn clear(&mut self) {
         self.messages.clear();
         self.scroll_offset = 0.0;
-        self.auto_scroll = false;
+        self.auto_scroll_delay = None;
     }
 }
 
@@ -217,19 +217,27 @@ pub fn console_scroll_system(
     }
 }
 
-/// 자동 스크롤 시스템: 새 메시지가 오면 바닥으로 이동
+/// 자동 스크롤 시스템: 새 메시지가 오면 바닥으로 이동 (프레임 딜레이 적용)
 pub fn console_auto_scroll_system(
     mut log: ResMut<ConsoleLog>,
     viewport_query: Query<&ComputedNode, With<ConsoleViewport>>,
     mut container_query: Query<(&mut Node, &Children), With<ConsoleScrollContainer>>,
     node_query: Query<&ComputedNode>,
 ) {
-    if log.auto_scroll {
+    if let Some(delay) = log.auto_scroll_delay {
+        // 프레임 대기 (UI 레이아웃 계산 시간 확보)
+        if delay > 0 {
+            log.auto_scroll_delay = Some(delay - 1);
+            return;
+        }
+
+        // 대기 완료 -> 스크롤 실행
         let viewport_height = viewport_query
             .iter()
             .next()
             .map(|n| n.size().y)
             .unwrap_or(0.0);
+
         for (mut node, children) in container_query.iter_mut() {
             // 자식 노드들의 높이 합산
             let mut content_height = 10.0; // Padding Top + Bottom
@@ -245,6 +253,6 @@ pub fn console_auto_scroll_system(
             // 새 글이 추가되면 무조건 바닥(-max_scroll)으로 이동
             node.top = Val::Px(-max_scroll);
         }
-        log.auto_scroll = false; // 자동 스크롤 완료 후 플래그 해제
+        log.auto_scroll_delay = None; // 자동 스크롤 완료 후 플래그 해제
     }
 }
