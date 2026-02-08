@@ -4,22 +4,26 @@
 use bevy::prelude::*;
 
 // config.rs에서 정의된 ScreenColor와 DEFAULT_THEME을 가져옴
-pub use crate::core::config::ScreenColor;
-use crate::core::config::DEFAULT_THEME;
+pub use crate::core::theme::ScreenColor;
+pub use crate::core::theme::ThemePalette;
+use crate::core::theme::ThemePalette as _; // redundant, but for clarity
 
 /// 현재 화면 색조 마스크 (타일·캐릭터 스프라이트에 곱해짐)
 #[derive(Resource)]
 pub struct ScreenColorMask {
     pub color: Color,
     pub theme: ScreenColor,
+    pub palette: ThemePalette,
 }
 
 impl Default for ScreenColorMask {
     fn default() -> Self {
-        let theme = DEFAULT_THEME;
+        let theme = ScreenColor::from_config();
+        let palette = theme.get_palette();
         Self {
-            color: theme.to_color(),
+            color: palette.base_color,
             theme,
+            palette,
         }
     }
 }
@@ -27,6 +31,7 @@ impl Default for ScreenColorMask {
 impl ScreenColorMask {
     pub fn set_theme(&mut self, theme: ScreenColor) {
         self.theme = theme;
-        self.color = theme.to_color();
+        self.palette = theme.get_palette();
+        self.color = self.palette.base_color;
     }
 }

@@ -9,6 +9,7 @@ pub fn focus_highlight_system(
     focus_query: Query<&FocusTarget>,
     highlight_query: Query<Entity, With<FocusHighlight>>,
     map_data: Res<MapData>,
+    screen_color: Res<crate::resources::screen_color::ScreenColorMask>,
 ) {
     // 기존 하이라이트 제거
     for entity in highlight_query.iter() {
@@ -24,27 +25,30 @@ pub fn focus_highlight_system(
         return;
     }
         
-        // 색상 결정
-        let color = match focus.focus_type {
-            FocusType::Look | FocusType::Search | FocusType::Action | FocusType::Open => Color::srgb(1.0, 1.0, 0.0), // Yellow
-            FocusType::Talk => Color::srgb(0.3, 0.5, 1.0), // Blue
-            FocusType::None => return,
-        };
-        
-        // 타일 월드 좌표 계산 (타일 중심, Y축 반전)
-        // 타일 좌표는 Y가 증가하면 아래로, 월드 좌표는 Y가 증가하면 위로
-        let world_x = focus.tile_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
-        let world_y = (map_data.height - focus.tile_y - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
-        
-        // 사각형 테두리 메쉬 생성 (4개의 선)
-        create_outline_highlight(
-            &mut commands,
-            world_x,
-            world_y,
-            TILE_WIDTH,
-            TILE_HEIGHT,
-            color,
-        );
+    // 색상 결정 (시스템 테마 팔레트 사용)
+    let palette = &screen_color.palette;
+    let color = match focus.focus_type {
+        FocusType::Look | FocusType::Action | FocusType::Open => palette.focus_look,
+        FocusType::Search => palette.focus_search,
+        FocusType::Talk => palette.focus_talk,
+        FocusType::None => return,
+        // Enemy 타입이 추가된다면: FocusType::Enemy => palette.focus_enemy,
+    };
+    
+    // 타일 월드 좌표 계산 (타일 중심, Y축 반전)
+    // 타일 좌표는 Y가 증가하면 아래로, 월드 좌표는 Y가 증가하면 위로
+    let world_x = focus.tile_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
+    let world_y = (map_data.height - focus.tile_y - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0; // Y-flip for rendering
+    
+    // 사각형 테두리 메쉬 생성 (4개의 선)
+    create_outline_highlight(
+        &mut commands,
+        world_x,
+        world_y,
+        TILE_WIDTH,
+        TILE_HEIGHT,
+        color,
+    );
 }
 
 /// 테두리 하이라이트 생성

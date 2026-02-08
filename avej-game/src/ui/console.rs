@@ -103,7 +103,7 @@ pub fn console_update_system(
 ) {
     if log.is_changed() || screen_color.is_changed() {
         let font_handle = asset_server.load("fonts/NotoSansKR-Regular.ttf");
-        let default_color = screen_color.color; // 현재 테마 색상 사용
+        let default_color = screen_color.palette.text_normal; // 현재 테마의 일반 텍스트 색상 사용
         
         for (container_entity, children_option) in scroll_container_query.iter() {
             // 기존 메시지들 제거
