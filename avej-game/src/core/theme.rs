@@ -1,5 +1,5 @@
-use bevy::prelude::*;
 use crate::core::config;
+use bevy::prelude::*;
 
 impl ScreenColor {
     /// config.rs에 설정된 문자열 값을 읽어 시스템 기본 테마를 반환합니다.
@@ -48,49 +48,49 @@ impl ScreenColor {
 
         match self {
             ScreenColor::Green => ThemePalette {
-                base_color:    to_color(0x00, 0x00, 0xFF, 0x00).with_alpha(1.0), // Mask Alpha ignored/full?
+                base_color: to_color(0x00, 0x00, 0xFF, 0x00).with_alpha(1.0), // Mask Alpha ignored/full?
                 text_bg_color: to_color(0xFF, 0x00, 0x20, 0x10),
-                
-                text_normal:   to_color(0xFF, 0x00, 0xFF, 0x00),
-                text_monolog:  to_color(0xFF, 0x80, 0xFF, 0xBF),
-                text_event:    to_color(0xFF, 0x00, 0xC0, 0xFF),
-                text_help:     to_color(0xFF, 0xF0, 0x80, 0x40),
-                
+
+                text_normal: to_color(0xFF, 0x00, 0xFF, 0x00),
+                text_monolog: to_color(0xFF, 0x80, 0xFF, 0xBF),
+                text_event: to_color(0xFF, 0x00, 0xC0, 0xFF),
+                text_help: to_color(0xFF, 0xF0, 0x80, 0x40),
+
                 focus_disable: to_color(0x80, 0x00, 0x00, 0x00),
-                focus_look:    to_color(0x80, 0xFF, 0xFF, 0x00),
-                focus_search:  to_color(0x80, 0x00, 0xFF, 0xFF),
-                focus_talk:    to_color(0x80, 0xC0, 0xCF, 0x30),
-                focus_enemy:   to_color(0x80, 0xFF, 0x00, 0x00),
+                focus_look: to_color(0x80, 0xFF, 0xFF, 0x00),
+                focus_search: to_color(0x80, 0x00, 0xFF, 0xFF),
+                focus_talk: to_color(0x80, 0xC0, 0xCF, 0x30),
+                focus_enemy: to_color(0x80, 0xFF, 0x00, 0x00),
             },
             ScreenColor::White => ThemePalette {
-                base_color:    to_color(0x00, 0xFF, 0xFF, 0xFF).with_alpha(1.0),
+                base_color: to_color(0x00, 0xFF, 0xFF, 0xFF).with_alpha(1.0),
                 text_bg_color: to_color(0xFF, 0x18, 0x18, 0x18),
-                
-                text_normal:   to_color(0xFF, 0xFF, 0xFF, 0xFF),
-                text_monolog:  to_color(0xFF, 0xB0, 0xFF, 0xD0),
-                text_event:    to_color(0xFF, 0x80, 0xC8, 0xFF),
-                text_help:     to_color(0xFF, 0xF0, 0xC0, 0x80),
-                
+
+                text_normal: to_color(0xFF, 0xFF, 0xFF, 0xFF),
+                text_monolog: to_color(0xFF, 0xB0, 0xFF, 0xD0),
+                text_event: to_color(0xFF, 0x80, 0xC8, 0xFF),
+                text_help: to_color(0xFF, 0xF0, 0xC0, 0x80),
+
                 focus_disable: to_color(0x80, 0x00, 0x00, 0x00),
-                focus_look:    to_color(0x80, 0xFF, 0xFF, 0x00),
-                focus_search:  to_color(0xFF, 0x00, 0xFF, 0xFF),
-                focus_talk:    to_color(0x80, 0xC0, 0xCF, 0x30),
-                focus_enemy:   to_color(0x80, 0xFF, 0x00, 0x00),
+                focus_look: to_color(0x80, 0xFF, 0xFF, 0x00),
+                focus_search: to_color(0xFF, 0x00, 0xFF, 0xFF),
+                focus_talk: to_color(0x80, 0xC0, 0xCF, 0x30),
+                focus_enemy: to_color(0x80, 0xFF, 0x00, 0x00),
             },
             ScreenColor::Vermilion => ThemePalette {
-                base_color:    to_color(0x00, 0xF0, 0x80, 0x40).with_alpha(1.0),
+                base_color: to_color(0x00, 0xF0, 0x80, 0x40).with_alpha(1.0),
                 text_bg_color: to_color(0xFF, 0x20, 0x00, 0x10),
-                
-                text_normal:   to_color(0xFF, 0xF0, 0x80, 0x40),
-                text_monolog:  to_color(0xFF, 0xD0, 0xFF, 0xBF),
-                text_event:    to_color(0xFF, 0x80, 0xC0, 0xFF),
-                text_help:     to_color(0xFF, 0x80, 0xF0, 0x40),
-                
+
+                text_normal: to_color(0xFF, 0xF0, 0x80, 0x40),
+                text_monolog: to_color(0xFF, 0xD0, 0xFF, 0xBF),
+                text_event: to_color(0xFF, 0x80, 0xC0, 0xFF),
+                text_help: to_color(0xFF, 0x80, 0xF0, 0x40),
+
                 focus_disable: to_color(0x80, 0x00, 0x00, 0x00),
-                focus_look:    to_color(0xC0, 0xC0, 0xC0, 0x00),
-                focus_search:  to_color(0x80, 0xA0, 0xC0, 0xB0),
-                focus_talk:    to_color(0x80, 0xC0, 0xCF, 0x30),
-                focus_enemy:   to_color(0x80, 0xFF, 0x00, 0x00),
+                focus_look: to_color(0xC0, 0xC0, 0xC0, 0x00),
+                focus_search: to_color(0x80, 0xA0, 0xC0, 0xB0),
+                focus_talk: to_color(0x80, 0xC0, 0xCF, 0x30),
+                focus_enemy: to_color(0x80, 0xFF, 0x00, 0x00),
             },
         }
     }
@@ -99,15 +99,15 @@ impl ScreenColor {
 /// 테마별 색상 팔레트 정의
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ThemePalette {
-    pub base_color: Color,      // 화면 전반적인 틴트 (ScreenColorMask.color)
-    pub text_bg_color: Color,   // 텍스트 배경색 (콘솔창 배경 등)
-    
+    pub base_color: Color,    // 화면 전반적인 틴트 (ScreenColorMask.color)
+    pub text_bg_color: Color, // 텍스트 배경색 (콘솔창 배경 등)
+
     // Text Colors
     pub text_normal: Color,
     pub text_monolog: Color,
     pub text_event: Color,
     pub text_help: Color,
-    
+
     // Focus Colors (Interaction)
     pub focus_disable: Color,
     pub focus_look: Color,

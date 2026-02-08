@@ -32,9 +32,7 @@ pub struct Inventory {
 
 impl Inventory {
     pub fn new() -> Self {
-        Self {
-            items: Vec::new(),
-        }
+        Self { items: Vec::new() }
     }
 
     /// 아이템 추가

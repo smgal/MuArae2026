@@ -1,5 +1,5 @@
+use crate::resources::map_data::{EventType, MapEvent};
 use bevy::prelude::*;
-use crate::resources::map_data::{MapEvent, EventType};
 
 /// 이벤트 플래그 관리 리소스
 #[derive(Resource, Default)]
@@ -15,17 +15,17 @@ impl EventFlags {
             flags: std::collections::HashMap::new(),
         }
     }
-    
+
     /// 이벤트 플래그 설정
     pub fn set_flag(&mut self, event_id: i32, value: bool) {
         self.flags.insert(event_id, value);
     }
-    
+
     /// 이벤트 플래그 확인
     pub fn get_flag(&self, event_id: i32) -> bool {
         self.flags.get(&event_id).copied().unwrap_or(false)
     }
-    
+
     /// 이벤트가 활성화되어 있는지 확인
     pub fn is_event_active(&self, event_id: i32) -> bool {
         self.get_flag(event_id)
@@ -41,16 +41,14 @@ pub struct ActiveEvents {
 
 impl ActiveEvents {
     pub fn new() -> Self {
-        Self {
-            events: Vec::new(),
-        }
+        Self { events: Vec::new() }
     }
-    
+
     /// 이벤트 추가
     pub fn add_event(&mut self, event: MapEvent) {
         self.events.push(event);
     }
-    
+
     /// 이벤트 클리어
     pub fn clear(&mut self) {
         self.events.clear();

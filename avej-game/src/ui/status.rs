@@ -1,5 +1,5 @@
-use bevy::prelude::*;
 use crate::components::{Player, PlayerParameter};
+use bevy::prelude::*;
 
 /// 상태창 UI 텍스트 마커 (HP)
 #[derive(Component)]
@@ -16,14 +16,35 @@ pub struct StatusTextName;
 /// 상태창 UI 업데이트 시스템
 pub fn status_update_system(
     player_query: Query<(&Player, &PlayerParameter), Changed<PlayerParameter>>,
-    mut hp_query: Query<&mut Text, (With<StatusTextHp>, Without<StatusTextMp>, Without<StatusTextName>)>,
-    mut mp_query: Query<&mut Text, (With<StatusTextMp>, Without<StatusTextHp>, Without<StatusTextName>)>,
-    mut name_query: Query<&mut Text, (With<StatusTextName>, Without<StatusTextHp>, Without<StatusTextMp>)>,
+    mut hp_query: Query<
+        &mut Text,
+        (
+            With<StatusTextHp>,
+            Without<StatusTextMp>,
+            Without<StatusTextName>,
+        ),
+    >,
+    mut mp_query: Query<
+        &mut Text,
+        (
+            With<StatusTextMp>,
+            Without<StatusTextHp>,
+            Without<StatusTextName>,
+        ),
+    >,
+    mut name_query: Query<
+        &mut Text,
+        (
+            With<StatusTextName>,
+            Without<StatusTextHp>,
+            Without<StatusTextMp>,
+        ),
+    >,
 ) {
     if let Some((player, params)) = player_query.iter().next() {
         // Update Name (Only if changed? Name rarely changes but checking anyway)
         for mut text in name_query.iter_mut() {
-             text.0 = format!("{}", player.name);
+            text.0 = format!("{}", player.name);
         }
 
         // Update HP

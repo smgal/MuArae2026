@@ -1,5 +1,5 @@
-use bevy::prelude::*;
 use crate::resources::tile_sheet::TileSheet;
+use bevy::prelude::*;
 
 #[derive(Component)]
 pub struct TileAnimation {

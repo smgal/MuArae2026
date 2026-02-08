@@ -1,8 +1,8 @@
 //! 타일 시트 리소스
 //! tiles1bit.bmp를 한 번만 로드하고, 타일 ID → 텍스처 rect 매핑 제공
 
-use bevy::prelude::*;
 use bevy::math::Rect;
+use bevy::prelude::*;
 
 /// 타일 시트 리소스
 /// 원본 게임의 tiles1bit.bmp를 로드하고, 타일 ID로부터 UV rect를 계산
@@ -32,12 +32,12 @@ impl TileSheet {
         let (row, col) = self.tile_id_to_position(tile_id);
         let x = col as f32 * self.tile_width as f32;
         let y = row as f32 * self.tile_height as f32;
-        
+
         // 이미지 크기를 넘지 않도록 체크
         if x + self.tile_width as f32 > image_size.x || y + self.tile_height as f32 > image_size.y {
             return None;
         }
-        
+
         Some(Rect {
             min: Vec2::new(x, y),
             max: Vec2::new(x + self.tile_width as f32, y + self.tile_height as f32),

@@ -16,20 +16,25 @@ pub struct ItemRegistry {
 
 impl ItemRegistry {
     pub fn register(&mut self, id: u32, name: &str, description: &str) {
-        self.items.insert(id, ItemInfo {
-            name: name.to_string(),
-            description: description.to_string(),
-        });
+        self.items.insert(
+            id,
+            ItemInfo {
+                name: name.to_string(),
+                description: description.to_string(),
+            },
+        );
     }
 
     pub fn get_name(&self, id: u32) -> String {
-        self.items.get(&id)
+        self.items
+            .get(&id)
             .map(|info| info.name.clone())
             .unwrap_or_else(|| format!("아이템 {}", id))
     }
-    
+
     pub fn get_description(&self, id: u32) -> String {
-        self.items.get(&id)
+        self.items
+            .get(&id)
             .map(|info| info.description.clone())
             .unwrap_or_else(|| "설명이 없습니다.".to_string())
     }

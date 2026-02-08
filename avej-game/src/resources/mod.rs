@@ -1,18 +1,18 @@
 // ECS 리소스 모듈
 
-pub mod map_data;
-pub mod event_state;
-pub mod time_events;
 pub mod dialogue_state;
-pub mod tile_sheet;
+pub mod event_state;
+pub mod item_registry;
+pub mod map_data;
 pub mod screen_color;
 pub mod talk_data;
-pub mod item_registry;
+pub mod tile_sheet;
+pub mod time_events;
 
 // 향후 사용 예정
+pub use event_state::{ActiveEvents, EventFlags};
 #[allow(unused_imports)]
-pub use map_data::{MapData, MapEvent, NPCSpawn, EventType, TileId};
-pub use event_state::{EventFlags, ActiveEvents};
+pub use map_data::{EventType, MapData, MapEvent, NPCSpawn, TileId};
 pub use time_events::TimeEvents;
 // pub use dialogue_state::DialogueState; // Unused
 pub use screen_color::ScreenColorMask;

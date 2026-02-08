@@ -1,5 +1,5 @@
-use bevy::prelude::*;
 use crate::resources::EventType;
+use bevy::prelude::*;
 
 /// Map Script Interface
 /// A trait that defines the logic for a specific map.
@@ -54,17 +54,16 @@ pub mod map03;
 pub fn setup_initial_map_exclusive(world: &mut World) {
     // Initialize empty MapData resource first
     world.insert_resource(crate::resources::MapData::default());
-    
+
     // Create Map01 Script
     let mut script = Box::new(map01::Map01Script);
-    
+
     // Trigger on_load (will populate MapData)
     script.on_load(world);
-    
+
     // Store in Resource
     world.insert_resource(CurrentMapScript(script));
-    
-    
+
     // Log
     if let Some(mut console) = world.get_resource_mut::<crate::ui::ConsoleLog>() {
         console.add_message("System: Initial Map Script (Map01) Loaded.".to_string());
@@ -74,23 +73,27 @@ pub fn setup_initial_map_exclusive(world: &mut World) {
 /// System to handle map triggers (On, Action, Search, etc) by delegating to the current map script.
 /// This must be an exclusive system to allow &mut World access for the script.
 pub fn handle_map_triggers_exclusive(world: &mut World) {
-    use crate::resources::map_data::EventType;
     use crate::components::TilePosition;
-    
+    use crate::resources::map_data::EventType;
+
     // 1. Collect triggers
     let mut triggers = Vec::new();
     let mut talk_trigger = None;
 
     // --- On Trigger ---
     let mut player_pos = None;
-    if let Some(mut query) = world.query_filtered::<&TilePosition, With<crate::components::Player>>().iter(world).next() {
+    if let Some(mut query) = world
+        .query_filtered::<&TilePosition, With<crate::components::Player>>()
+        .iter(world)
+        .next()
+    {
         player_pos = Some((query.x, query.y));
     }
 
     if let Some((px, py)) = player_pos {
         static mut LAST_POS: Option<(u32, u32)> = None;
         let pos_changed = unsafe { LAST_POS != Some((px, py)) };
-        
+
         if pos_changed {
             if let Some(map_data) = world.get_resource::<crate::resources::MapData>() {
                 for event in &map_data.events {
@@ -99,21 +102,28 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                     }
                 }
             }
-            unsafe { LAST_POS = Some((px, py)); }
+            unsafe {
+                LAST_POS = Some((px, py));
+            }
         }
     }
 
     // --- Input Triggers (Action, Search, Read, Open) ---
     let keyboard = world.get_resource::<ButtonInput<KeyCode>>().unwrap();
-    let focus_cache = world.get_resource::<crate::components::FocusCache>().unwrap();
-    
+    let focus_cache = world
+        .get_resource::<crate::components::FocusCache>()
+        .unwrap();
+
     // Check if we have a valid focus type (not None)
     if focus_cache.focus_type != crate::components::FocusType::None {
         let mut trigger_type = None;
         let mut auto_toggle_door = false;
         let focus_pos = focus_cache.last_target;
-        
-        if keyboard.just_pressed(KeyCode::KeyA) || keyboard.just_pressed(KeyCode::Enter) || keyboard.just_pressed(KeyCode::Space) {
+
+        if keyboard.just_pressed(KeyCode::KeyA)
+            || keyboard.just_pressed(KeyCode::Enter)
+            || keyboard.just_pressed(KeyCode::Space)
+        {
             match focus_cache.focus_type {
                 crate::components::FocusType::Action => trigger_type = Some(EventType::Action),
                 crate::components::FocusType::Open => {
@@ -149,21 +159,22 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                 triggers.push((tt, eid));
             }
         }
-        
+
         // Handle automatic door toggle (Pascal: tile := tile xor $01)
         if auto_toggle_door {
             if let Some((door_x, door_y)) = focus_pos {
                 // Get current tile ID
-                let current_tile = world.get_resource::<crate::resources::MapData>()
+                let current_tile = world
+                    .get_resource::<crate::resources::MapData>()
                     .and_then(|md| md.get_tile(door_x, door_y));
-                
+
                 if let Some(tile_id) = current_tile {
                     // Use helper function: updates MapData + Sprite immediately
                     crate::resources::MapData::set_tile_and_update_sprite(
                         world,
                         door_x,
                         door_y,
-                        tile_id ^ 1 // XOR 1 to toggle between CLOSE and OPEN
+                        tile_id ^ 1, // XOR 1 to toggle between CLOSE and OPEN
                     );
                 }
             }
@@ -174,8 +185,10 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     // Extract delta_secs before mutable borrow
     let delta_secs = world.get_resource::<Time>().unwrap().delta_secs();
     let delta_ticks = (delta_secs * 20.0) as u64;
-    
-    if let Some(mut time_events) = world.get_resource_mut::<crate::resources::time_events::TimeEvents>() {
+
+    if let Some(mut time_events) =
+        world.get_resource_mut::<crate::resources::time_events::TimeEvents>()
+    {
         // Increment ticks based on time delta (approx 20 ticks per second)
         for _ in 0..delta_ticks {
             time_events.increment_tick();
@@ -191,14 +204,14 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     if !triggers.is_empty() || talk_trigger.is_some() {
         world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
             let script = &mut script_res.0;
-            
+
             for (etype, eid) in triggers {
                 script.on_event(world, etype, eid);
             }
-            
+
             if let Some((npc_id, text)) = talk_trigger {
                 if let Some(response) = script.on_talk(world, npc_id as i32, &text) {
-                     if let Some(mut console) = world.get_resource_mut::<crate::ui::ConsoleLog>() {
+                    if let Some(mut console) = world.get_resource_mut::<crate::ui::ConsoleLog>() {
                         console.add_message(format!("NPC: {}", response));
                     }
                 }
@@ -206,4 +219,3 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         });
     }
 }
-

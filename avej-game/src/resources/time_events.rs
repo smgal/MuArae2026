@@ -31,7 +31,7 @@ impl TimeEvents {
             max_events: 10, // 원본: MAX_TIME_EVENT = 10
         }
     }
-    
+
     /// 시간 이벤트 등록
     /// 원본: RegisterTimeEvent(reachedTick, eventId)
     /// reached_tick: 상대 시간 (현재 틱으로부터의 오프셋)
@@ -40,56 +40,56 @@ impl TimeEvents {
         if self.events.len() >= self.max_events {
             return false;
         }
-        
+
         // 절대 틱 계산 (원본: reachedTick + g_refTick)
         let absolute_tick = self.current_tick + reached_tick;
-        
+
         // 이벤트 추가
         self.events.push(TimeEvent {
             event_tick: absolute_tick,
             event_id,
         });
-        
+
         // 시간 순서대로 정렬 (원본: 버블 정렬)
         // 가장 빠른 이벤트가 앞에 오도록 정렬
         self.events.sort_by_key(|e| e.event_tick);
-        
+
         true
     }
-    
+
     /// 시간 이벤트 체크 및 처리
     /// 원본: CheckTimeEvent(refTick)
     /// 반환: 처리된 이벤트 ID 목록
     pub fn check(&mut self) -> Vec<i32> {
         let mut processed_events = Vec::new();
-        
+
         // 이벤트가 없으면 종료
         if self.events.is_empty() {
             return processed_events;
         }
-        
+
         // 시간이 된 이벤트들을 처리
         while let Some(event) = self.events.first() {
             if event.event_tick > self.current_tick {
                 break; // 아직 시간이 안 됨
             }
-            
+
             // 이벤트 처리
             let event_id = event.event_id;
             processed_events.push(event_id);
-            
+
             // 이벤트 제거 (원본: 배열에서 제거)
             self.events.remove(0);
         }
-        
+
         processed_events
     }
-    
+
     /// 게임 틱 증가
     pub fn increment_tick(&mut self) {
         self.current_tick += 1;
     }
-    
+
     /// 게임 틱 설정
     pub fn set_tick(&mut self, tick: u64) {
         self.current_tick = tick;

@@ -13,11 +13,11 @@ pub struct FocusTarget {
 pub enum FocusType {
     #[default]
     None,
-    Look,    // Read 이벤트
-    Search,  // Search 이벤트
-    Talk,    // NPC 대화
-    Action,  // Action 이벤트
-    Open,    // Open 이벤트 (문 열기 등)
+    Look,   // Read 이벤트
+    Search, // Search 이벤트
+    Talk,   // NPC 대화
+    Action, // Action 이벤트
+    Open,   // Open 이벤트 (문 열기 등)
 }
 
 /// 포커스 하이라이트 마커

@@ -1,5 +1,5 @@
-use bevy::prelude::*;
 use crate::components::Player;
+use bevy::prelude::*;
 
 /// 카메라가 플레이어를 추적하는 시스템
 pub fn camera_follow_player_system(

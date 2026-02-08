@@ -1,6 +1,6 @@
-use bevy::prelude::*;
 use crate::components::{Player, TilePosition};
 use crate::resources::MapData;
+use bevy::prelude::*;
 use std::collections::HashSet;
 
 /// DFS 기반 시야/가림 시스템 (Original 'ProcessMap' Logic Port)
@@ -27,9 +27,9 @@ pub fn visibility_system(
 
     // 최적화: MapData도 변경되지 않았고, 플레이어도 움직이지 않았으면 스킵
     if !map.is_changed() && !player_pos_ref.is_changed() {
-         return;
+        return;
     }
-    
+
     // 위치 값 가져오기
     let player_pos = *player_pos_ref;
 
@@ -43,7 +43,7 @@ pub fn visibility_system(
     // 스택 기반 DFS (재귀 대신 반복문 사용)
     let mut stack = Vec::new();
     stack.push((start_x, start_y));
-    
+
     // 거리 제한 (원본 SHOW_TILE_RADIUS 유사)
     let max_distance_sq = 25 * 25; // 제곱 거리로 비교 (25칸)
 
@@ -62,7 +62,7 @@ pub fn visibility_system(
         // 3. 거리 제한 체크 (성능 및 시야 제한)
         let dx = cx - start_x;
         let dy = cy - start_y;
-        if dx*dx + dy*dy > max_distance_sq {
+        if dx * dx + dy * dy > max_distance_sq {
             continue;
         }
 
@@ -76,15 +76,15 @@ pub fn visibility_system(
         // OBJ_DOOR_BASE=36, OBJ_DOOR_END=53 (OBJ_BASE=54 이므로 54 미만)
         // 즉, 18 <= tile_id <= 53 이면 시야 차단.
         // (기존에 차단하던 54~71 오브젝트는 시야 통과됨)
-        
+
         let is_wall = if let Some(tile_id) = map.get_tile(cx as u32, cy as u32) {
-             !crate::core::tiles::is_transmittable_tile(tile_id)
+            !crate::core::tiles::is_transmittable_tile(tile_id)
         } else {
-            false 
+            false
         };
 
         if is_wall {
-            continue; 
+            continue;
         }
 
         // 6. 8방향 전파 (원본 ProcessMap 순서)
@@ -92,16 +92,16 @@ pub fn visibility_system(
         // 원본: (x, y-1), (x+1, y-1), ...
         // 여기서는 그냥 8방향을 넣음. Flood Fill 결과 집합은 동일함.
         let dirs = [
-            (0, -1),   // 상
-            (1, -1),   // 우상
-            (1, 0),    // 우
-            (1, 1),    // 우하
-            (0, 1),    // 하
-            (-1, 1),   // 좌하
-            (-1, 0),   // 좌
-            (-1, -1)   // 좌상
+            (0, -1),  // 상
+            (1, -1),  // 우상
+            (1, 0),   // 우
+            (1, 1),   // 우하
+            (0, 1),   // 하
+            (-1, 1),  // 좌하
+            (-1, 0),  // 좌
+            (-1, -1), // 좌상
         ];
-        
+
         for (dx, dy) in dirs.iter() {
             stack.push((cx + dx, cy + dy));
         }

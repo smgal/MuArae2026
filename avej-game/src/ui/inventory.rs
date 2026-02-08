@@ -1,6 +1,6 @@
-use bevy::prelude::*;
 use crate::components::{Inventory, Player};
 use crate::resources::ItemRegistry;
+use bevy::prelude::*;
 
 /// 인벤토리 UI 루트 컴포넌트
 #[derive(Component)]
@@ -34,7 +34,7 @@ fn spawn_inventory_ui(
     item_registry: &ItemRegistry,
 ) {
     let inventory = player_query.iter().next();
-    
+
     commands
         .spawn((
             Node {
@@ -61,7 +61,7 @@ fn spawn_inventory_ui(
                 },
                 TextColor(Color::WHITE),
             ));
-            
+
             // 구분선
             parent.spawn((
                 Node {
@@ -94,7 +94,7 @@ fn spawn_inventory_ui(
                             },
                             TextColor(Color::WHITE),
                         ));
-                        
+
                         parent.spawn((
                             Text::new(format!("  {}", item_registry.get_description(item.item_id))),
                             TextFont {
@@ -106,7 +106,7 @@ fn spawn_inventory_ui(
                     }
                 }
             } else {
-                 parent.spawn((
+                parent.spawn((
                     Text::new("플레이어 데이터 없음"),
                     TextFont {
                         font_size: 16.0,
@@ -115,7 +115,7 @@ fn spawn_inventory_ui(
                     TextColor(Color::srgb(1.0, 0.0, 0.0)),
                 ));
             }
-            
+
             // 닫기 도움말
             parent.spawn((
                 Node {

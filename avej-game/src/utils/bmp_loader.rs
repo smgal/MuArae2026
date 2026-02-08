@@ -7,7 +7,7 @@ use std::io::{Cursor, Read, Seek, SeekFrom};
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 struct BmpFileHeader {
-    bf_type: u16,      // 'BM' = 0x4D42
+    bf_type: u16, // 'BM' = 0x4D42
     bf_size: u32,
     bf_reserved1: u16,
     bf_reserved2: u16,
@@ -73,7 +73,10 @@ fn read_info_header(r: &mut impl Read) -> std::io::Result<BmpInfoHeader> {
 /// 원본 로직: BMP 바이트 스트림을 RGBA 버퍼로 디코딩
 /// - 1비트: 비트 1 = 흰색(0xFF,0xFF,0xFF,0xFF), 0 = 검정(0,0,0,0xFF)
 /// - 24비트: BGR → RGBA, color_key 일치 시 알파 0
-pub fn decode_bmp_to_rgba(bytes: &[u8], color_key_24bit: Option<u32>) -> Result<BmpDecoded, String> {
+pub fn decode_bmp_to_rgba(
+    bytes: &[u8],
+    color_key_24bit: Option<u32>,
+) -> Result<BmpDecoded, String> {
     let mut cur = Cursor::new(bytes);
 
     let fh = read_file_header(&mut cur).map_err(|e| e.to_string())?;

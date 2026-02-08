@@ -1,18 +1,15 @@
 use bevy::prelude::*;
-use bevy::ui::{Node, FlexDirection, Val, Overflow};
+use bevy::ui::{FlexDirection, Node, Overflow, Val};
 // Duplicate removed
-use crate::ui::console::{ConsoleText, ConsoleScrollContainer};
+use crate::ui::console::{ConsoleScrollContainer, ConsoleText};
+use crate::ui::input::{ButtonAction, InputButton};
 use crate::ui::status::{StatusTextHp, StatusTextMp, StatusTextName};
-use crate::ui::input::{InputButton, ButtonAction};
 
 pub const UI_BG_COLOR: Color = Color::srgb(0.1, 0.1, 0.1);
 pub const UI_BORDER_COLOR: Color = Color::srgb(0.5, 0.5, 0.5);
 
 /// UI 레이아웃 설정 시스템
-pub fn setup_ui_layout_system(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-) {
+pub fn setup_ui_layout_system(mut commands: Commands, asset_server: Res<AssetServer>) {
     let font_handle = asset_server.load("fonts/NotoSansKR-Regular.ttf"); // Using available font
 
     // Hack: Place camera far away so default frustum (far=1000) doesn't see Map Sprites at Z~0-100.
@@ -24,7 +21,7 @@ pub fn setup_ui_layout_system(
             ..default()
         },
         Transform::from_xyz(0.0, 0.0, 5000.0), // Move far away (Default far is 1000, so visibility is 4000~5000)
-        IsDefaultUiCamera, 
+        IsDefaultUiCamera,
     ));
 
     // 1. Root Container (전체 화면)
@@ -57,35 +54,36 @@ pub fn setup_ui_layout_system(
                     ));
 
                     // 2b. Top-Right: Event Log
-                    top_row.spawn((
-                        Node {
-                            width: Val::Percent(50.0),
-                            height: Val::Percent(100.0),
-                            border: UiRect::all(Val::Px(2.0)),
-                            overflow: Overflow::clip(),
-                            ..default()
-                        },
-                        BackgroundColor(UI_BG_COLOR),
-                        BorderColor::from(UI_BORDER_COLOR),
-                        crate::ui::console::ConsoleViewport,
-                    )).with_children(|log_parent| {
-                         // Console Panel Content
-                            
-                        log_parent.spawn((
+                    top_row
+                        .spawn((
                             Node {
-                                width: Val::Percent(100.0),
-                                height: Val::Auto,
-                                flex_direction: FlexDirection::Column,
-                                padding: UiRect::all(Val::Px(5.0)),
-                                position_type: PositionType::Absolute,
-                                top: Val::Px(0.0),
-                                left: Val::Px(0.0),
+                                width: Val::Percent(50.0),
+                                height: Val::Percent(100.0),
+                                border: UiRect::all(Val::Px(2.0)),
+                                overflow: Overflow::clip(),
                                 ..default()
                             },
-                            ConsoleScrollContainer,
-                        ));
+                            BackgroundColor(UI_BG_COLOR),
+                            BorderColor::from(UI_BORDER_COLOR),
+                            crate::ui::console::ConsoleViewport,
+                        ))
+                        .with_children(|log_parent| {
+                            // Console Panel Content
 
-                    });
+                            log_parent.spawn((
+                                Node {
+                                    width: Val::Percent(100.0),
+                                    height: Val::Auto,
+                                    flex_direction: FlexDirection::Column,
+                                    padding: UiRect::all(Val::Px(5.0)),
+                                    position_type: PositionType::Absolute,
+                                    top: Val::Px(0.0),
+                                    left: Val::Px(0.0),
+                                    ..default()
+                                },
+                                ConsoleScrollContainer,
+                            ));
+                        });
                 });
 
             // 3. Bottom Row (20% Height)
@@ -98,105 +96,111 @@ pub fn setup_ui_layout_system(
                 })
                 .with_children(|bottom_row| {
                     // 3a. Bottom-Left: Status
-                    bottom_row.spawn((
-                        Node {
-                            width: Val::Percent(50.0),
-                            height: Val::Percent(100.0),
-                            border: UiRect::all(Val::Px(2.0)),
-                            padding: UiRect::all(Val::Px(5.0)),
-                            flex_direction: FlexDirection::Column,
-                            ..default()
-                        },
-                        BackgroundColor(UI_BG_COLOR),
-                        BorderColor::from(UI_BORDER_COLOR),
-                    )).with_children(|status_parent| {
-                        // Player Name
-                        status_parent.spawn((
-                            Text::new("Player"),
-                            TextFont {
-                                font: font_handle.clone(),
-                                font_size: 18.0,
+                    bottom_row
+                        .spawn((
+                            Node {
+                                width: Val::Percent(50.0),
+                                height: Val::Percent(100.0),
+                                border: UiRect::all(Val::Px(2.0)),
+                                padding: UiRect::all(Val::Px(5.0)),
+                                flex_direction: FlexDirection::Column,
                                 ..default()
                             },
-                            TextColor(Color::srgb(1.0, 1.0, 0.0)),
-                            StatusTextName,
-                        ));
-                         // HP
-                        status_parent.spawn((
-                            Text::new("HP: ---"),
-                            TextFont {
-                                font: font_handle.clone(),
-                                font_size: 16.0,
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                            StatusTextHp,
-                        ));
-                         // MP
-                        status_parent.spawn((
-                            Text::new("MP: ---"),
-                            TextFont {
-                                font: font_handle.clone(),
-                                font_size: 16.0,
-                                ..default()
-                            },
-                            TextColor(Color::WHITE),
-                            StatusTextMp,
-                        ));
-                    });
-
-                    // 3b. Bottom-Right: Input
-                    bottom_row.spawn((
-                        Node {
-                            width: Val::Percent(50.0),
-                            height: Val::Percent(100.0),
-                            border: UiRect::all(Val::Px(2.0)),
-                            padding: UiRect::all(Val::Px(5.0)),
-                            flex_direction: FlexDirection::Row,
-                            flex_wrap: FlexWrap::Wrap,
-                            align_items: AlignItems::Center,
-                            justify_content: JustifyContent::SpaceEvenly,
-                            ..default()
-                        },
-                        BackgroundColor(UI_BG_COLOR),
-                        BorderColor::from(UI_BORDER_COLOR),
-                    )).with_children(|input_parent| {
-                        let actions = [
-                            ("보다", ButtonAction::Look),
-                            ("대화", ButtonAction::Talk),
-                            ("탐색", ButtonAction::Search),
-                            ("인벤", ButtonAction::Inventory),
-                            ("설정", ButtonAction::System),
-                        ];
-
-                        for (label, action) in actions {
-                            input_parent.spawn((
-                                Button,
-                                Node {
-                                    width: Val::Px(80.0),
-                                    height: Val::Px(40.0),
-                                    border: UiRect::all(Val::Px(1.0)),
-                                    justify_content: JustifyContent::Center,
-                                    align_items: AlignItems::Center,
-                                    margin: UiRect::all(Val::Px(2.0)),
+                            BackgroundColor(UI_BG_COLOR),
+                            BorderColor::from(UI_BORDER_COLOR),
+                        ))
+                        .with_children(|status_parent| {
+                            // Player Name
+                            status_parent.spawn((
+                                Text::new("Player"),
+                                TextFont {
+                                    font: font_handle.clone(),
+                                    font_size: 18.0,
                                     ..default()
                                 },
-                                BackgroundColor(Color::srgb(0.15, 0.15, 0.15)),
-                                BorderColor::from(Color::srgb(0.4, 0.4, 0.4)),
-                                InputButton { action },
-                            )).with_children(|btn| {
-                                btn.spawn((
-                                    Text::new(label),
-                                    TextFont {
-                                        font: font_handle.clone(),
-                                        font_size: 16.0,
-                                        ..default()
-                                    },
-                                    TextColor(Color::WHITE),
-                                ));
-                            });
-                        }
-                    });
+                                TextColor(Color::srgb(1.0, 1.0, 0.0)),
+                                StatusTextName,
+                            ));
+                            // HP
+                            status_parent.spawn((
+                                Text::new("HP: ---"),
+                                TextFont {
+                                    font: font_handle.clone(),
+                                    font_size: 16.0,
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                                StatusTextHp,
+                            ));
+                            // MP
+                            status_parent.spawn((
+                                Text::new("MP: ---"),
+                                TextFont {
+                                    font: font_handle.clone(),
+                                    font_size: 16.0,
+                                    ..default()
+                                },
+                                TextColor(Color::WHITE),
+                                StatusTextMp,
+                            ));
+                        });
+
+                    // 3b. Bottom-Right: Input
+                    bottom_row
+                        .spawn((
+                            Node {
+                                width: Val::Percent(50.0),
+                                height: Val::Percent(100.0),
+                                border: UiRect::all(Val::Px(2.0)),
+                                padding: UiRect::all(Val::Px(5.0)),
+                                flex_direction: FlexDirection::Row,
+                                flex_wrap: FlexWrap::Wrap,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::SpaceEvenly,
+                                ..default()
+                            },
+                            BackgroundColor(UI_BG_COLOR),
+                            BorderColor::from(UI_BORDER_COLOR),
+                        ))
+                        .with_children(|input_parent| {
+                            let actions = [
+                                ("보다", ButtonAction::Look),
+                                ("대화", ButtonAction::Talk),
+                                ("탐색", ButtonAction::Search),
+                                ("인벤", ButtonAction::Inventory),
+                                ("설정", ButtonAction::System),
+                            ];
+
+                            for (label, action) in actions {
+                                input_parent
+                                    .spawn((
+                                        Button,
+                                        Node {
+                                            width: Val::Px(80.0),
+                                            height: Val::Px(40.0),
+                                            border: UiRect::all(Val::Px(1.0)),
+                                            justify_content: JustifyContent::Center,
+                                            align_items: AlignItems::Center,
+                                            margin: UiRect::all(Val::Px(2.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgb(0.15, 0.15, 0.15)),
+                                        BorderColor::from(Color::srgb(0.4, 0.4, 0.4)),
+                                        InputButton { action },
+                                    ))
+                                    .with_children(|btn| {
+                                        btn.spawn((
+                                            Text::new(label),
+                                            TextFont {
+                                                font: font_handle.clone(),
+                                                font_size: 16.0,
+                                                ..default()
+                                            },
+                                            TextColor(Color::WHITE),
+                                        ));
+                                    });
+                            }
+                        });
                 });
         });
 }

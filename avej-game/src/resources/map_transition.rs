@@ -14,6 +14,9 @@ impl MapTransition {
     pub fn schedule(&mut self, map_id: u32, pos: Option<(u32, u32)>) {
         self.target_map_id = Some(map_id);
         self.target_position = pos;
-        eprintln!("[MapTransition] 맵 전환 예약: ID={}, 위치={:?}", map_id, pos);
+        eprintln!(
+            "[MapTransition] 맵 전환 예약: ID={}, 위치={:?}",
+            map_id, pos
+        );
     }
 }

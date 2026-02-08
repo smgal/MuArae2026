@@ -13,17 +13,17 @@ pub fn update_camera_viewport(
     let window_changed = !window_changed_query.is_empty();
     // Also update if camera has no viewport (first run)
     let needs_update = window_changed || camera_query.iter().any(|c| c.viewport.is_none());
-    
+
     if needs_update {
         if let Ok(window) = windows.single() {
             let physical_width = window.resolution.physical_width();
             let physical_height = window.resolution.physical_height();
-            
+
             // ... (rest is same)
 
             let viewport_width = physical_width / 2;
             let viewport_height = (physical_height as f32 * 0.8) as u32; // 80% Height
-            
+
             // Confirmed: Bevy Viewport physical_position uses Top-Left origin (like winit).
             // So for Top-Left quadrant, y should be 0.
             let x = 0;

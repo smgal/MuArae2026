@@ -1,6 +1,6 @@
-use bevy::prelude::*;
-use bevy::input::mouse::MouseWheel;
 use crate::resources::screen_color::ScreenColor;
+use bevy::input::mouse::MouseWheel;
+use bevy::prelude::*;
 
 /// 콘솔 메시지의 한 섹션 (텍스트 + 선택적 색상)
 #[derive(Debug, Clone)]
@@ -53,8 +53,10 @@ impl ConsoleLog {
 
     /// Rich Text 메시지 추가
     pub fn add_styled_message(&mut self, sections: Vec<ConsoleSection>) {
-        if sections.is_empty() { return; }
-        
+        if sections.is_empty() {
+            return;
+        }
+
         // 콘솔 출력용 (단순 텍스트 결합)
         let combined_text: String = sections.iter().map(|s| s.text.as_str()).collect();
         println!("[CONSOLE] {}", combined_text);
@@ -76,7 +78,6 @@ impl ConsoleLog {
         self.scroll_offset = 0.0;
         self.auto_scroll = false;
     }
-
 }
 
 /// 콘솔 UI 텍스트 마커 컴포넌트
@@ -104,12 +105,12 @@ pub fn console_update_system(
     if log.is_changed() || screen_color.is_changed() {
         let font_handle = asset_server.load("fonts/NotoSansKR-Regular.ttf");
         let default_color = screen_color.palette.text_normal; // 현재 테마의 일반 텍스트 색상 사용
-        
+
         for (container_entity, children_option) in scroll_container_query.iter() {
             // 기존 메시지들 제거
             if let Some(children) = children_option {
                 for child in children.iter() {
-                    commands.entity(child).despawn(); 
+                    commands.entity(child).despawn();
                 }
             }
 
@@ -117,28 +118,30 @@ pub fn console_update_system(
             for message in &log.messages {
                 // 한 줄(Row) 컨테이너
                 commands.entity(container_entity).with_children(|parent| {
-                    parent.spawn(Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Auto,
-                        flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
-                        margin: UiRect::bottom(Val::Px(2.0)),
-                        ..default()
-                    }).with_children(|row| {
-                        for section in &message.sections {
-                            let color = section.color.unwrap_or(default_color);
-                            
-                            row.spawn((
-                                Text::new(&section.text),
-                                TextFont {
-                                    font: font_handle.clone(),
-                                    font_size: 16.0,
-                                    ..default()
-                                },
-                                TextColor(color),
-                            ));
-                        }
-                    });
+                    parent
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            height: Val::Auto,
+                            flex_direction: FlexDirection::Row,
+                            flex_wrap: FlexWrap::Wrap,
+                            margin: UiRect::bottom(Val::Px(2.0)),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            for section in &message.sections {
+                                let color = section.color.unwrap_or(default_color);
+
+                                row.spawn((
+                                    Text::new(&section.text),
+                                    TextFont {
+                                        font: font_handle.clone(),
+                                        font_size: 16.0,
+                                        ..default()
+                                    },
+                                    TextColor(color),
+                                ));
+                            }
+                        });
                 });
             }
         }
@@ -164,8 +167,12 @@ pub fn console_scroll_system(
     viewport_query: Query<&ComputedNode, With<ConsoleViewport>>,
     keyboard: Res<ButtonInput<KeyCode>>,
 ) {
-    let viewport_height = viewport_query.iter().next().map(|n| n.size().y).unwrap_or(0.0);
-    
+    let viewport_height = viewport_query
+        .iter()
+        .next()
+        .map(|n| n.size().y)
+        .unwrap_or(0.0);
+
     let mut scroll_delta = 0.0;
     if keyboard.pressed(KeyCode::PageUp) {
         scroll_delta += 20.0;
@@ -186,7 +193,7 @@ pub fn console_scroll_system(
             }
 
             let max_scroll = (content_height - viewport_height).max(0.0);
-            
+
             // 디버깅: 높이 계산 확인
             // println!("Viewport: {}, Content: {}, MaxScroll: {}", viewport_height, content_height, max_scroll);
 
@@ -196,14 +203,14 @@ pub fn console_scroll_system(
             };
 
             let mut new_top = current_top + scroll_delta;
-            
+
             // 클램핑: 0.0 (가장 위) ~ -max_scroll (가장 아래)
             if new_top > 0.0 {
                 new_top = 0.0;
             } else if new_top < -max_scroll {
                 new_top = -max_scroll;
             }
-            
+
             node.top = Val::Px(new_top);
         }
     }
@@ -217,7 +224,11 @@ pub fn console_auto_scroll_system(
     node_query: Query<&ComputedNode>,
 ) {
     if log.auto_scroll {
-        let viewport_height = viewport_query.iter().next().map(|n| n.size().y).unwrap_or(0.0);
+        let viewport_height = viewport_query
+            .iter()
+            .next()
+            .map(|n| n.size().y)
+            .unwrap_or(0.0);
         for (mut node, children) in container_query.iter_mut() {
             // 자식 노드들의 높이 합산
             let mut content_height = 10.0; // Padding Top + Bottom
@@ -229,7 +240,7 @@ pub fn console_auto_scroll_system(
             }
 
             let max_scroll = (content_height - viewport_height).max(0.0);
-            
+
             // 새 글이 추가되면 무조건 바닥(-max_scroll)으로 이동
             node.top = Val::Px(-max_scroll);
         }

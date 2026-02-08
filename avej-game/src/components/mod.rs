@@ -2,16 +2,19 @@
 
 use bevy::prelude::*;
 
-pub mod player;
-pub mod npc;
 pub mod focus;
+pub mod npc;
+pub mod player;
 
 #[derive(Component)]
 pub struct MainCamera;
 
-pub use player::{Player, TilePosition, Direction, InputDirection, PlayerAbility, PlayerParameter};
-pub use npc::{Npc, NpcId, NpcTilePosition, NpcSpriteAnimation, face_index_from_char_type, add_pattern_from_anime_table};
-pub use focus::{FocusTarget, FocusType, FocusHighlight, FocusCache};
+pub use focus::{FocusCache, FocusHighlight, FocusTarget, FocusType};
+pub use npc::{
+    add_pattern_from_anime_table, face_index_from_char_type, Npc, NpcId, NpcSpriteAnimation,
+    NpcTilePosition,
+};
+pub use player::{Direction, InputDirection, Player, PlayerAbility, PlayerParameter, TilePosition};
 
 pub mod items;
-pub use items::{Item, Inventory, MapEntity};
+pub use items::{Inventory, Item, MapEntity};

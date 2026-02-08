@@ -24,10 +24,7 @@ pub struct ObjectSheet {
 }
 
 /// Startup: 오브젝트 시트 BMP 로드 및 ObjectSheet 리소스 생성
-pub fn load_object_sheet(
-    mut commands: Commands,
-    mut images: ResMut<Assets<Image>>,
-) {
+pub fn load_object_sheet(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     // BMP 파일 읽기
     eprintln!("[ObjectSheet] BMP 파일 읽기 시도: {}", OBJECT_BMP);
     let bytes = match std::fs::read(OBJECT_BMP) {
@@ -50,15 +47,21 @@ pub fn load_object_sheet(
     let color_key = 0x00_FF_00_00; // BGR 형식: $0000FF → $00FF0000 (빨간색)
     let decoded = match bmp_loader::decode_bmp_to_rgba(&bytes, Some(color_key)) {
         Ok(d) => {
-            eprintln!("[ObjectSheet] 디코딩 성공: {}x{} 픽셀 (컬러 키: $0000FF)", d.width, d.height);
-            
+            eprintln!(
+                "[ObjectSheet] 디코딩 성공: {}x{} 픽셀 (컬러 키: $0000FF)",
+                d.width, d.height
+            );
+
             // 디버깅: 이미지의 첫 몇 픽셀 확인 (이미지 생성 전에)
             let sample_pixels = d.rgba.chunks(4).take(10).collect::<Vec<_>>();
             eprintln!("[ObjectSheet] 첫 10개 픽셀 샘플 (RGBA):");
             for (i, pixel) in sample_pixels.iter().enumerate() {
-                eprintln!("  픽셀 {}: R={}, G={}, B={}, A={}", i, pixel[0], pixel[1], pixel[2], pixel[3]);
+                eprintln!(
+                    "  픽셀 {}: R={}, G={}, B={}, A={}",
+                    i, pixel[0], pixel[1], pixel[2], pixel[3]
+                );
             }
-            
+
             d
         }
         Err(e) => {
@@ -86,8 +89,6 @@ pub fn load_object_sheet(
     eprintln!("[ObjectSheet] Bevy Image 에셋 추가 완료");
 
     // ObjectSheet 리소스 생성
-    commands.insert_resource(ObjectSheet {
-        image: handle,
-    });
+    commands.insert_resource(ObjectSheet { image: handle });
     eprintln!("[ObjectSheet] ObjectSheet 리소스 생성 완료");
 }
