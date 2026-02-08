@@ -48,49 +48,49 @@ impl ScreenColor {
 
         match self {
             ScreenColor::Green => ThemePalette {
-                base_color:    to_color(0, 0, 255, 0).with_alpha(1.0), // Mask Alpha ignored/full?
-                text_bg_color: to_color(255, 0, 32, 16),
+                base_color:    to_color(0x00, 0x00, 0xFF, 0x00).with_alpha(1.0), // Mask Alpha ignored/full?
+                text_bg_color: to_color(0xFF, 0x00, 0x20, 0x10),
                 
-                text_normal:   to_color(255, 0, 255, 0),
-                text_monolog:  to_color(255, 128, 255, 191),
-                text_event:    to_color(255, 0, 192, 255),
-                text_help:     to_color(255, 240, 128, 64),
+                text_normal:   to_color(0xFF, 0x00, 0xFF, 0x00),
+                text_monolog:  to_color(0xFF, 0x80, 0xFF, 0xBF),
+                text_event:    to_color(0xFF, 0x00, 0xC0, 0xFF),
+                text_help:     to_color(0xFF, 0xF0, 0x80, 0x40),
                 
-                focus_disable: to_color(128, 0, 0, 0),
-                focus_look:    to_color(128, 255, 255, 0),
-                focus_search:  to_color(128, 0, 255, 255),
-                focus_talk:    to_color(128, 192, 207, 48),
-                focus_enemy:   to_color(128, 255, 0, 0),
+                focus_disable: to_color(0x80, 0x00, 0x00, 0x00),
+                focus_look:    to_color(0x80, 0xFF, 0xFF, 0x00),
+                focus_search:  to_color(0x80, 0x00, 0xFF, 0xFF),
+                focus_talk:    to_color(0x80, 0xC0, 0xCF, 0x30),
+                focus_enemy:   to_color(0x80, 0xFF, 0x00, 0x00),
             },
             ScreenColor::White => ThemePalette {
-                base_color:    to_color(0, 255, 255, 255).with_alpha(1.0),
-                text_bg_color: to_color(255, 24, 24, 24),
+                base_color:    to_color(0x00, 0xFF, 0xFF, 0xFF).with_alpha(1.0),
+                text_bg_color: to_color(0xFF, 0x18, 0x18, 0x18),
                 
-                text_normal:   to_color(255, 255, 255, 255),
-                text_monolog:  to_color(255, 176, 255, 208),
-                text_event:    to_color(255, 128, 200, 255),
-                text_help:     to_color(255, 240, 192, 128),
+                text_normal:   to_color(0xFF, 0xFF, 0xFF, 0xFF),
+                text_monolog:  to_color(0xFF, 0xB0, 0xFF, 0xD0),
+                text_event:    to_color(0xFF, 0x80, 0xC8, 0xFF),
+                text_help:     to_color(0xFF, 0xF0, 0xC0, 0x80),
                 
-                focus_disable: to_color(128, 0, 0, 0),
-                focus_look:    to_color(128, 255, 255, 0),
-                focus_search:  to_color(128, 0, 255, 255),
-                focus_talk:    to_color(128, 192, 207, 48),
-                focus_enemy:   to_color(128, 255, 0, 0),
+                focus_disable: to_color(0x80, 0x00, 0x00, 0x00),
+                focus_look:    to_color(0x80, 0xFF, 0xFF, 0x00),
+                focus_search:  to_color(0xFF, 0x00, 0xFF, 0xFF),
+                focus_talk:    to_color(0x80, 0xC0, 0xCF, 0x30),
+                focus_enemy:   to_color(0x80, 0xFF, 0x00, 0x00),
             },
             ScreenColor::Vermilion => ThemePalette {
-                base_color:    to_color(0, 240, 128, 64).with_alpha(1.0),
-                text_bg_color: to_color(255, 32, 0, 16),
+                base_color:    to_color(0x00, 0xF0, 0x80, 0x40).with_alpha(1.0),
+                text_bg_color: to_color(0xFF, 0x20, 0x00, 0x10),
                 
-                text_normal:   to_color(255, 240, 128, 64),
-                text_monolog:  to_color(255, 208, 255, 191),
-                text_event:    to_color(255, 128, 192, 255),
-                text_help:     to_color(255, 128, 240, 64),
+                text_normal:   to_color(0xFF, 0xF0, 0x80, 0x40),
+                text_monolog:  to_color(0xFF, 0xD0, 0xFF, 0xBF),
+                text_event:    to_color(0xFF, 0x80, 0xC0, 0xFF),
+                text_help:     to_color(0xFF, 0x80, 0xF0, 0x40),
                 
-                focus_disable: to_color(128, 0, 0, 0),
-                focus_look:    to_color(128, 192, 192, 0),
-                focus_search:  to_color(128, 160, 192, 176),
-                focus_talk:    to_color(128, 192, 207, 48),
-                focus_enemy:   to_color(128, 255, 0, 0),
+                focus_disable: to_color(0x80, 0x00, 0x00, 0x00),
+                focus_look:    to_color(0xC0, 0xC0, 0xC0, 0x00),
+                focus_search:  to_color(0x80, 0xA0, 0xC0, 0xB0),
+                focus_talk:    to_color(0x80, 0xC0, 0xCF, 0x30),
+                focus_enemy:   to_color(0x80, 0xFF, 0x00, 0x00),
             },
         }
     }
