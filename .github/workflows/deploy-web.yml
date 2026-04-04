@@ -1,0 +1,53 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [ "main" ] # 브랜치명이 master인 경우 master로 변경해 주세요.
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v3
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install Trunk
+        run: |
+          # Trunk 실행 파일 이미 있으면 건너뜁니다.
+          if ! command -v trunk &> /dev/null; then
+            wget -qO- https://github.com/trunk-rs/trunk/releases/latest/download/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xzf-
+            chmod +x trunk
+            sudo mv trunk /usr/local/bin/
+          fi
+
+      - name: Build with Trunk
+        run: |
+          # avej-game 디렉토리로 이동하여 빌드합니다.
+          # public-url은 레포지토리 이름에 맞춰 설정합니다.
+          cd avej-game
+          trunk build --release --public-url "/MuArae2026/"
+
+      - name: Deploy to GitHub Pages
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: avej-game/dist # Trunk 빌드 산출물이 있는 폴더
+          branch: gh-pages # 배포될 브랜치
+          clean: true
