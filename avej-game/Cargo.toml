@@ -10,5 +10,6 @@ serde_json = "1.0"
 
 [profile.release]
 opt-level = 3
-lto = true
-codegen-units = 1
+lto = "thin"           # "true" 보다 메모리를 훨씬 적게 씁니다.
+codegen-units = 16    # 병렬 빌드를 허용하여 메모리 집중 현상을 방지합니다.
+panic = "abort"       # 웹 빌드 사이즈 감소에 도움이 됩니다.
