@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MuArae 2026 - Avej Game</title>
+    <style>
+        /* 화면을 가득 채우고 스크롤을 방지합니다. */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a1a;
+            color: white;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        /* Bevy가 생성하는 캔버스 스타일 */
+        canvas {
+            display: block;
+            image-rendering: pixelated; /* 도트 그래픽인 경우 선명하게 보여줍니다. */
+            outline: none;
+        }
+
+        /* 로딩 화면 스타일 (선택사항) */
+        #loading {
+            position: absolute;
+            z-index: 10;
+        }
+    </style>
+    <!-- Trunk가 이 부분을 Rust 바이너리 파일로 교체합니다. -->
+    <link rel="rust" data-bin="avej-game" data-wasm-opt="2" />
+<link rel="modulepreload" href="/MuArae2026/avej-game-e6b31f97103a6c9.js" crossorigin="anonymous" integrity="sha384-mkUofLtPo6JI0P9f/KH/3qo9XO8O7mJy7VUqUXlwPN903cHpUtLDS4ewkquJyBvk"><link rel="preload" href="/MuArae2026/avej-game-e6b31f97103a6c9_bg.wasm" crossorigin="anonymous" integrity="sha384-HF6edn6M/KEjjHiShNZpJfXAZ4T8IOY1Blxjm6WJL6FvR6UmEsFwdRwzpvpo7/Ez" as="fetch" type="application/wasm"></head>
+<body>
+    <div id="loading">게임을 불러오고 있습니다...</div>
+    <script>
+        // Bevy가 로드가 완료되면 로딩 메시지를 숨기는 간단한 로직입니다.
+        window.addEventListener('load', () => {
+            // Bevy는 보통 로드 후 자동으로 canvas를 생성하므로 
+            // 조금 뒤에 로딩바를 제거하거나 게임 내 UI로 대체하면 됩니다.
+            setTimeout(() => {
+                const loading = document.getElementById('loading');
+                if (loading) loading.style.display = 'none';
+            }, 2000);
+        });
+    </script>
+
+<script type="module">
+import init, * as bindings from '/MuArae2026/avej-game-e6b31f97103a6c9.js';
+const wasm = await init({ module_or_path: '/MuArae2026/avej-game-e6b31f97103a6c9_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script></body>
+</html>
