@@ -1,5 +1,6 @@
 # Rust 빌드 산출물
 avej-game/target/
+avej-game/dist/
 
 # macOS
 .DS_Store

@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [ "main" ] # 브랜치명이 master인 경우 master로 변경해 주세요.
+    branches: [ "main" ]
 
 permissions:
   contents: write
@@ -10,10 +10,16 @@ permissions:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      # Node.js 20 만료 대응 (2026년 기준 Node.js 24 강제 사용)
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+      # Rust 빌드 시 메모리 절약 설정
+      CARGO_INCREMENTAL: 0
+      RUSTFLAGS: "-C codegen-units=1"
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4 # 2026년 기준 v4 이상 사용
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -21,33 +27,33 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - name: Cache Cargo dependencies
-        uses: actions/cache@v3
+        uses: actions/cache@v4 # v3 대신 v4 사용 (Node.js 버전 이슈 해결)
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
+            avej-game/target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
 
       - name: Install Trunk
         run: |
-          # Trunk 실행 파일 이미 있으면 건너뜁니다.
-          if ! command -v trunk &> /dev/null; then
-            wget -qO- https://github.com/trunk-rs/trunk/releases/latest/download/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xzf-
-            chmod +x trunk
-            sudo mv trunk /usr/local/bin/
-          fi
+          # 릴리즈 페이지에서 최신 x86_64 리눅스 바이너리를 직접 받아 설치합니다.
+          TRUNK_VERSION=$(curl -s https://api.github.com/repos/trunk-rs/trunk/releases/latest | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+          wget -qO- "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar -xzf-
+          chmod +x trunk
+          sudo mv trunk /usr/local/bin/
 
       - name: Build with Trunk
         run: |
-          # avej-game 디렉토리로 이동하여 빌드합니다.
-          # public-url은 레포지토리 이름에 맞춰 설정합니다.
           cd avej-game
+          # 메인 스레드 하나로 빌드하여 메모리 초과 방지
           trunk build --release --public-url "/MuArae2026/"
 
       - name: Deploy to GitHub Pages
         uses: JamesIves/github-pages-deploy-action@v4
         with:
-          folder: avej-game/dist # Trunk 빌드 산출물이 있는 폴더
-          branch: gh-pages # 배포될 브랜치
+          folder: avej-game/dist
+          branch: gh-pages
           clean: true
