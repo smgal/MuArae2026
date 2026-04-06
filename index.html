@@ -33,8 +33,21 @@
         }
     </style>
     <!-- Trunk가 이 부분을 Rust 바이너리 파일로 교체합니다. -->
-    <link rel="rust" data-bin="avej-game" data-wasm-opt="2" />
-<link rel="modulepreload" href="/MuArae2026/avej-game-e6b31f97103a6c9.js" crossorigin="anonymous" integrity="sha384-mkUofLtPo6JI0P9f/KH/3qo9XO8O7mJy7VUqUXlwPN903cHpUtLDS4ewkquJyBvk"><link rel="preload" href="/MuArae2026/avej-game-e6b31f97103a6c9_bg.wasm" crossorigin="anonymous" integrity="sha384-HF6edn6M/KEjjHiShNZpJfXAZ4T8IOY1Blxjm6WJL6FvR6UmEsFwdRwzpvpo7/Ez" as="fetch" type="application/wasm"></head>
+    
+<script type="module">
+import init, * as bindings from '/MuArae2026/avej-game-76aaf500717604cc.js';
+const wasm = await init({ module_or_path: '/MuArae2026/avej-game-76aaf500717604cc_bg.wasm' });
+
+
+window.wasmBindings = bindings;
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+    <!-- Trunk 설정: assets 폴더를 웹 빌드 경로에 포함시킵니다 -->
+    
+<link rel="modulepreload" href="/MuArae2026/avej-game-76aaf500717604cc.js" crossorigin="anonymous" integrity="sha384-ioPNgrV65gmbssetY/oCIhZJiRkjLg/0XDL33TZ95IEqs9OgEFzHuBoKNAP88493"><link rel="preload" href="/MuArae2026/avej-game-76aaf500717604cc_bg.wasm" crossorigin="anonymous" integrity="sha384-UoZKAvV8O//tCHPwEhQruPdQE0RKFcfKzZEMhgNQTcxOFwkuMZ907dxZDlDqDTaH" as="fetch" type="application/wasm"></head>
 <body>
     <div id="loading">게임을 불러오고 있습니다...</div>
     <script>
@@ -48,16 +61,5 @@
             }, 2000);
         });
     </script>
-
-<script type="module">
-import init, * as bindings from '/MuArae2026/avej-game-e6b31f97103a6c9.js';
-const wasm = await init({ module_or_path: '/MuArae2026/avej-game-e6b31f97103a6c9_bg.wasm' });
-
-
-window.wasmBindings = bindings;
-
-
-dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
-
-</script></body>
+</body>
 </html>
