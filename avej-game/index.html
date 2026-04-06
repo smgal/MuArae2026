@@ -33,7 +33,9 @@
         }
     </style>
     <!-- Trunk가 이 부분을 Rust 바이너리 파일로 교체합니다. -->
-    <link rel="rust" data-bin="avej-game" data-wasm-opt="2" />
+    <link data-trunk rel="rust" data-bin="avej-game" data-wasm-opt="2" />
+    <!-- Trunk 설정: assets 폴더를 웹 빌드 경로에 포함시킵니다 -->
+    <link data-trunk rel="copy-dir" href="assets" />
 </head>
 <body>
     <div id="loading">게임을 불러오고 있습니다...</div>

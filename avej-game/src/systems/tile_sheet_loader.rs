@@ -23,16 +23,9 @@ const BMP_TILE_HEIGHT: u32 = (TILE_HEIGHT as u32) / 2; // 16
 pub fn load_tile_sheet(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     // BMP 파일 읽기
     eprintln!("[TileSheet] BMP 파일 읽기 시도: {}", TILE_SHEET_BMP);
-    let bytes = match std::fs::read(TILE_SHEET_BMP) {
-        Ok(b) => {
-            eprintln!("[TileSheet] 파일 로드 성공: {} 바이트", b.len());
-            b
-        }
-        Err(e) => {
-            eprintln!("[TileSheet] 파일 읽기 실패: {} — {}", TILE_SHEET_BMP, e);
-            return;
-        }
-    };
+    // WASM 웹 빌드 지원을 위해 파일을 바이너리로 실행 파일에 내장합니다.
+    let bytes = include_bytes!("../../assets/sprites/tiles/tiles1bit.bmp").to_vec();
+    eprintln!("[TileSheet] 파일 로드 성공 (내장 에셋): {} 바이트", bytes.len());
 
     // BMP 디코딩
     let decoded = match bmp_loader::decode_bmp_to_rgba(&bytes, None) {

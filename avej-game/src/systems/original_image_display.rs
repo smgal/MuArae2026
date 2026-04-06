@@ -47,11 +47,8 @@ pub fn spawn_original_image_when_loaded(
     }
     state.tried_bmp = true;
 
-    // 1) BMP 파일 읽기
-    let bytes = match std::fs::read(ORIGINAL_TILE_BMP) {
-        Ok(b) => b,
-        Err(_) => return,
-    };
+    // 1) BMP 파일 읽기 (WASM 호환을 위해 바이너리 파일 내장)
+    let bytes = include_bytes!("../../assets/sprites/tiles/tiles1bit.bmp").to_vec();
 
     // 2) 원본 소스 로직 포팅: BMP → RGBA 버퍼
     let decoded = match bmp_loader::decode_bmp_to_rgba(&bytes, None) {
