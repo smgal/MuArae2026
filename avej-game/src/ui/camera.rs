@@ -1,12 +1,14 @@
 use crate::ui::layout::MapViewMarker;
 use bevy::camera::Viewport;
 use bevy::prelude::*;
+use bevy::ui::UiGlobalTransform;
 
 pub fn update_camera_viewport(
     // 창 크기 변경 감지
     windows: Query<&Window>,
-    // 맵 출력 영역 노드 감지
-    map_view_query: Query<(&ComputedNode, &GlobalTransform), With<MapViewMarker>>,
+    // 맵 출력 영역 노드 감지.
+    // Bevy 0.18 UI는 레이아웃을 `UiGlobalTransform`에 기록한다 (일반 `GlobalTransform`은 갱신되지 않음).
+    map_view_query: Query<(&ComputedNode, &UiGlobalTransform), With<MapViewMarker>>,
     // 메인 카메라 (맵 렌더링용)
     mut camera_query: Query<&mut Camera, (With<Camera2d>, With<crate::components::MainCamera>)>,
 ) {
@@ -15,49 +17,46 @@ pub fn update_camera_viewport(
         Err(_) => return,
     };
 
-    if let Ok((node, transform)) = map_view_query.single() {
-        let scale = window.scale_factor() as f32;
-        let physical_width = window.resolution.physical_width() as f32;
-        let physical_height = window.resolution.physical_height() as f32;
+    let Ok((node, transform)) = map_view_query.single() else {
+        return;
+    };
 
-        let logical_size = node.size();
-        let logical_center = transform.translation().xy();
+    let physical_width = window.resolution.physical_width() as f32;
+    let physical_height = window.resolution.physical_height() as f32;
 
-        let physical_center_x = (logical_center.x * scale) + (physical_width / 2.0);
-        let physical_center_y = (-logical_center.y * scale) + (physical_height / 2.0);
+    // `ComputedNode::size()`와 `UiGlobalTransform` 모두 이미 물리 픽셀 단위다.
+    // (예전 코드는 여기에 scale_factor를 또 곱해 이중 스케일링 → 뷰포트가 렌더 타겟을 초과하며 wgpu panic)
+    // UiGlobalTransform translation은 노드의 "중심"을, 렌더 타겟의 좌상단을 원점으로 +y 아래 방향으로 나타낸다.
+    // 뷰포트 좌표계(좌상단 원점, +y 아래)와 동일하므로 오프셋 없이 중심→좌상단만 변환하면 된다.
+    let size = node.size();
+    let center = transform.translation;
 
-        let physical_size_x = logical_size.x * scale;
-        let physical_size_y = logical_size.y * scale;
+    let left = center.x - size.x / 2.0;
+    let top = center.y - size.y / 2.0;
 
-        let x_base = (physical_center_x - physical_size_x / 2.0).round() as i32;
-        let y = (physical_center_y - physical_size_y / 2.0).round() as u32;
+    // 렌더 타겟을 벗어나지 않도록 클램프 (wgpu는 viewport가 타겟 경계를 넘으면 panic).
+    let phys_w = physical_width.max(1.0) as u32;
+    let phys_h = physical_height.max(1.0) as u32;
 
-        // User feedback: The starting X is (screen_x - view_x) / 2 instead of 0.
-        // We subtract this offset to align it correctly to the left.
-        let screen_x = physical_width as i32;
-        let view_x = physical_size_x as i32;
-        let x_offset = (screen_x - view_x) / 2;
-        let x = (x_base - x_offset).max(0) as u32;
+    let x = (left.round().max(0.0) as u32).min(phys_w.saturating_sub(1));
+    let y = (top.round().max(0.0) as u32).min(phys_h.saturating_sub(1));
+    let width = (size.x.round().max(1.0) as u32).min(phys_w - x);
+    let height = (size.y.round().max(1.0) as u32).min(phys_h - y);
 
-        let width = physical_size_x.round() as u32;
-        let height = physical_size_y.round() as u32;
-
-        for mut camera in &mut camera_query {
-            let current = camera.viewport.as_ref();
-            if current.map_or(true, |v| {
-                v.physical_position != UVec2::new(x, y)
-                    || v.physical_size != UVec2::new(width, height)
-            }) {
-                println!(
-                    "#### Camera viewport updated: ({}, {}) - ({}, {})",
-                    x, y, width, height
-                );
-                camera.viewport = Some(Viewport {
-                    physical_position: UVec2::new(x, y),
-                    physical_size: UVec2::new(width, height),
-                    depth: 0.0..1.0,
-                });
-            }
+    for mut camera in &mut camera_query {
+        let current = camera.viewport.as_ref();
+        if current.is_none_or(|v| {
+            v.physical_position != UVec2::new(x, y) || v.physical_size != UVec2::new(width, height)
+        }) {
+            println!(
+                "#### Camera viewport updated: ({}, {}) - ({}, {})",
+                x, y, width, height
+            );
+            camera.viewport = Some(Viewport {
+                physical_position: UVec2::new(x, y),
+                physical_size: UVec2::new(width, height),
+                depth: 0.0..1.0,
+            });
         }
     }
 }

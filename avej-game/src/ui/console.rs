@@ -32,6 +32,9 @@ pub struct LogData {
     pub messages: Vec<ConsoleMessage>,
     pub scroll_offset: f32, // 픽셀 단위 스크롤 오프셋 (현재는 사용 안함)
     pub auto_scroll_delay: Option<u32>, // 새 메시지 추가 시 하단으로 이동 (프레임 딜레이)
+    /// 지금까지 추가된 메시지의 누적 개수 (단조 증가, front-trim 무관).
+    /// UI 증분 렌더링에서 "새로 추가된 메시지 수"를 계산하는 데 사용.
+    pub total_pushed: u64,
 }
 
 impl Default for LogData {
@@ -40,6 +43,7 @@ impl Default for LogData {
             messages: Vec::new(),
             scroll_offset: 0.0,
             auto_scroll_delay: None,
+            total_pushed: 0,
         }
     }
 }
@@ -58,6 +62,7 @@ impl LogData {
                 color: None,
             }],
         });
+        self.total_pushed += 1;
         if auto_scroll {
             self.auto_scroll_delay = Some(2);
         }
@@ -70,6 +75,7 @@ impl LogData {
             return;
         }
         self.messages.push(ConsoleMessage { sections });
+        self.total_pushed += 1;
         if auto_scroll {
             self.auto_scroll_delay = Some(2);
         }
@@ -159,6 +165,13 @@ impl ActionLog {
 #[derive(Component)]
 pub struct ConsoleText;
 
+/// 로그 컨테이너의 증분 렌더링 진행 상태.
+/// `last_total`은 이 컨테이너에 마지막으로 반영한 `LogData::total_pushed` 값.
+#[derive(Component, Default)]
+pub struct LogRenderState {
+    pub last_total: u64,
+}
+
 /// 콘솔 UI 스크롤 컨테이너 마커
 #[derive(Component)]
 pub struct ConsoleScrollContainer;
@@ -180,16 +193,21 @@ pub fn console_update_system(
     mut commands: Commands,
     log: Res<ConsoleLog>,
     screen_color: Res<crate::resources::screen_color::ScreenColorMask>,
-    scroll_container_query: Query<(Entity, Option<&Children>), With<ConsoleScrollContainer>>,
+    mut scroll_container_query: Query<
+        (Entity, Option<&Children>, &mut LogRenderState),
+        With<ConsoleScrollContainer>,
+    >,
     asset_server: Res<AssetServer>,
 ) {
     if log.is_changed() || screen_color.is_changed() {
+        // 색상 마스크가 바뀌면 기존 메시지 색까지 갱신해야 하므로 전체 재구축한다.
         update_log_ui(
             &mut commands,
             &log.0,
             &screen_color,
-            &scroll_container_query,
+            &mut scroll_container_query,
             &asset_server,
+            screen_color.is_changed(),
         );
     }
 }
@@ -199,7 +217,10 @@ pub fn action_log_update_system(
     mut commands: Commands,
     log: Res<ActionLog>,
     screen_color: Res<crate::resources::screen_color::ScreenColorMask>,
-    scroll_container_query: Query<(Entity, Option<&Children>), With<ActionLogScrollContainer>>,
+    mut scroll_container_query: Query<
+        (Entity, Option<&Children>, &mut LogRenderState),
+        With<ActionLogScrollContainer>,
+    >,
     asset_server: Res<AssetServer>,
 ) {
     if log.is_changed() || screen_color.is_changed() {
@@ -207,66 +228,106 @@ pub fn action_log_update_system(
             &mut commands,
             &log.0,
             &screen_color,
-            &scroll_container_query,
+            &mut scroll_container_query,
             &asset_server,
+            screen_color.is_changed(),
         );
     }
 }
 
-/// 로그 UI 업데이트 공통 로직
+/// 로그 UI 업데이트 공통 로직 (증분 렌더링)
+///
+/// - `force_rebuild`가 true면 기존 자식을 전부 지우고 다시 그린다 (색상 마스크 변경 등).
+/// - 그렇지 않으면 새로 추가된 메시지만 append하고, 100개 cap으로 앞에서 밀려난 만큼만 제거한다.
 fn update_log_ui<T: Component>(
     commands: &mut Commands,
     log_data: &LogData,
     screen_color: &crate::resources::screen_color::ScreenColorMask,
-    scroll_container_query: &Query<(Entity, Option<&Children>), With<T>>,
+    scroll_container_query: &mut Query<(Entity, Option<&Children>, &mut LogRenderState), With<T>>,
     asset_server: &Res<AssetServer>,
+    force_rebuild: bool,
 ) {
     let font_handle = asset_server.load("fonts/NotoSansKR-Regular.ttf");
 
-    for (container_entity, children_option) in scroll_container_query.iter() {
-        if let Some(children) = children_option {
-            for child in children.iter() {
-                commands.entity(child).despawn();
+    for (container_entity, children_option, mut render_state) in scroll_container_query.iter_mut() {
+        let prev_children = children_option.map(|c| c.iter().count()).unwrap_or(0);
+
+        // 단조 카운터 기준 새 메시지 수 (front-trim에도 안전). messages 길이로 상한.
+        let new_count = (log_data.total_pushed - render_state.last_total)
+            .min(log_data.messages.len() as u64) as usize;
+
+        if force_rebuild {
+            if let Some(children) = children_option {
+                for child in children.iter() {
+                    commands.entity(child).despawn();
+                }
+            }
+            for message in &log_data.messages {
+                spawn_message_row(commands, container_entity, message, screen_color, &font_handle);
+            }
+        } else {
+            // 새로 추가된 메시지(맨 뒤 new_count개)만 append.
+            let start = log_data.messages.len() - new_count;
+            for message in &log_data.messages[start..] {
+                spawn_message_row(commands, container_entity, message, screen_color, &font_handle);
+            }
+            // 100개 cap으로 앞에서 밀려난 만큼 기존 자식을 앞에서부터 제거.
+            let excess = (prev_children + new_count).saturating_sub(log_data.messages.len());
+            if excess > 0 {
+                if let Some(children) = children_option {
+                    for child in children.iter().take(excess) {
+                        commands.entity(child).despawn();
+                    }
+                }
             }
         }
 
-        for message in &log_data.messages {
-            commands.entity(container_entity).with_children(|parent| {
-                parent
-                    .spawn(Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Auto,
-                        flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
-                        margin: UiRect::bottom(Val::Px(2.0)),
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        for section in &message.sections {
-                            let color = if let Some(c) = section.color {
-                                c
-                            } else {
-                                match section.color_type {
-                                    LogColorType::Normal => screen_color.palette.text_normal,
-                                    LogColorType::Monolog => screen_color.palette.text_monolog,
-                                    LogColorType::Event => screen_color.palette.text_event,
-                                    LogColorType::Help => screen_color.palette.text_help,
-                                }
-                            };
-                            row.spawn((
-                                Text::new(&section.text),
-                                TextFont {
-                                    font: font_handle.clone(),
-                                    font_size: 16.0,
-                                    ..default()
-                                },
-                                TextColor(color),
-                            ));
-                        }
-                    });
-            });
-        }
+        render_state.last_total = log_data.total_pushed;
     }
+}
+
+/// 메시지 한 줄(여러 색상 섹션 포함)을 컨테이너의 자식으로 spawn한다.
+fn spawn_message_row(
+    commands: &mut Commands,
+    container_entity: Entity,
+    message: &ConsoleMessage,
+    screen_color: &crate::resources::screen_color::ScreenColorMask,
+    font_handle: &Handle<Font>,
+) {
+    commands.entity(container_entity).with_children(|parent| {
+        parent
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                height: Val::Auto,
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                margin: UiRect::bottom(Val::Px(2.0)),
+                ..default()
+            })
+            .with_children(|row| {
+                for section in &message.sections {
+                    let color = if let Some(c) = section.color {
+                        c
+                    } else {
+                        match section.color_type {
+                            LogColorType::Normal => screen_color.palette.text_normal,
+                            LogColorType::Monolog => screen_color.palette.text_monolog,
+                            LogColorType::Event => screen_color.palette.text_event,
+                            LogColorType::Help => screen_color.palette.text_help,
+                        }
+                    };
+                    row.spawn((
+                        Text::new(&section.text),
+                        TextFont {
+                            font: font_handle.clone(),
+                            font_size: 16.0,
+                            ..default()
+                        },
+                        TextColor(color),
+                    ));
+                }
+            });
+    });
 }
 
 /// 테스트용 로그 추가 시스템 (임시)

@@ -27,6 +27,11 @@ pub trait MapScript: Send + Sync {
     }
 }
 
+/// 마지막으로 On 트리거를 평가한 플레이어 타일 위치 (이동 감지용).
+/// 이전의 `static mut` 전역 상태를 대체한다 — 리소스이므로 맵 전환/재시작 시 함께 리셋된다.
+#[derive(Resource, Default)]
+pub struct LastTriggerTile(pub Option<(u32, u32)>);
+
 /// Resource to hold the currently active map script.
 #[derive(Resource)]
 pub struct CurrentMapScript(pub Box<dyn MapScript>);
@@ -91,8 +96,11 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     }
 
     if let Some((px, py)) = player_pos {
-        static mut LAST_POS: Option<(u32, u32)> = None;
-        let pos_changed = unsafe { LAST_POS != Some((px, py)) };
+        // 직전 평가 위치를 리소스에서 읽는다 (없으면 기본값 삽입). Option은 Copy라 값만 꺼내고 빌림은 즉시 해제.
+        let last_pos = world
+            .get_resource_or_insert_with(LastTriggerTile::default)
+            .0;
+        let pos_changed = last_pos != Some((px, py));
 
         if pos_changed {
             if let Some(map_data) = world.get_resource::<crate::resources::MapData>() {
@@ -102,9 +110,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                     }
                 }
             }
-            unsafe {
-                LAST_POS = Some((px, py));
-            }
+            world.resource_mut::<LastTriggerTile>().0 = Some((px, py));
         }
     }
 

@@ -14,8 +14,7 @@ use crate::resources::time_events::TimeEvents;
 use crate::resources::{ActiveEvents, EventFlags, ScreenColorMask};
 use crate::systems::{
     camera::camera_follow_player_system, map_renderer::setup_map_system,
-    map_renderer::update_map_tiles_system, npc_sprite::update_npc_sprite_system,
-    player_movement::player_input_system, player_sprite::update_player_sprite_system,
+    map_renderer::update_map_tiles_system, player_movement::player_input_system,
     tile_sheet_loader::load_tile_sheet,
 };
 
@@ -44,14 +43,7 @@ impl Plugin for GamePlugin {
                     .chain(),
             )
             .add_systems(FixedUpdate, player_input_system)
-            .add_systems(
-                Update,
-                (
-                    camera_follow_player_system,
-                    update_player_sprite_system,
-                    update_npc_sprite_system,
-                ),
-            )
+            .add_systems(Update, camera_follow_player_system)
             .add_systems(
                 Update,
                 (

@@ -71,6 +71,7 @@ pub fn setup_ui_layout_system(mut commands: Commands, asset_server: Res<AssetSer
                                 ..default()
                             },
                             crate::ui::console::ActionLogScrollContainer,
+                            crate::ui::console::LogRenderState::default(),
                         ));
                     });
 
@@ -174,6 +175,7 @@ pub fn setup_ui_layout_system(mut commands: Commands, asset_server: Res<AssetSer
                                 ..default()
                             },
                             ConsoleScrollContainer,
+                            crate::ui::console::LogRenderState::default(),
                         ));
                     });
 
