@@ -2,6 +2,8 @@
 
 2005년 Delphi/Pascal로 제작된 AVEJ 게임을 Rust + Bevy Engine으로 포팅하는 프로젝트입니다.
 
+<img width="800" alt="image" src="https://github.com/user-attachments/assets/67a1b0f3-56c8-4971-b0c4-533bea7e9326" />
+
 ## 프로젝트 구조
 
 ```
@@ -58,6 +60,6 @@ cargo run
 - **프로젝트 구조**: `docs/02-rust-bevy-project-structure.md`
 - **초기 분석**: `reference/` 디렉토리
 
-## 라이선스
+## 테스트 실행
 
-(추가 예정)
+[MuArae2026](https://smgal.github.io/MuArae2026/)
