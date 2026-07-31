@@ -58,6 +58,7 @@ cargo run
 
 - **개발 계획서**: `docs/01-development-plan.md`
 - **프로젝트 구조**: `docs/02-rust-bevy-project-structure.md`
+- **현재 코드 아키텍처**: `docs/current-architecture/README.md`
 - **초기 분석**: `reference/` 디렉토리
 
 ## 테스트 실행

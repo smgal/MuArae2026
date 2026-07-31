@@ -18,6 +18,15 @@
 - **[01-development-plan.md](01-development-plan.md)**: 전체 개발 계획 및 체크리스트
 - **[02-rust-bevy-project-structure.md](02-rust-bevy-project-structure.md)**: Rust + Bevy 프로젝트 구조 설계
 
+### 현재 코드 아키텍처
+- **[current-architecture/README.md](current-architecture/README.md)**: 현재 소스 기준 아키텍처 문서 모음
+  - 디렉토리와 파일 역할
+  - Bevy 부트스트랩, ECS 데이터 모델, 시스템 스케줄과 의존성
+  - 렌더링, 카메라, 시야, 그림자와 자산 파이프라인
+  - 플레이어 액션, 포커스, 맵 이벤트, Search/Look, 대화와 NPC
+  - UI, 인벤토리, 저장/로드, 맵 전환의 현재 연결 상태
+  - Mermaid 기반 구조·흐름·상태 다이어그램
+
 ### 향후 생성될 문서
 - 구현 가이드
 - API 문서
