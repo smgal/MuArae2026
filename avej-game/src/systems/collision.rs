@@ -114,9 +114,13 @@ pub fn player_collision_system(
     for (transform, mut tile_pos) in query.iter_mut() {
         let world_pos = Vec2::new(transform.translation.x, transform.translation.y);
         let (tile_x, tile_y) = world_to_tile(world_pos, map_data.height);
-        if check_tile_collision(tile_x, tile_y, &map_data) {
-            tile_pos.x = tile_x;
-            tile_pos.y = tile_y;
+        if check_tile_collision(tile_x, tile_y, &map_data)
+            && (tile_pos.x != tile_x || tile_pos.y != tile_y)
+        {
+            *tile_pos = crate::components::TilePosition {
+                x: tile_x,
+                y: tile_y,
+            };
         }
     }
 }

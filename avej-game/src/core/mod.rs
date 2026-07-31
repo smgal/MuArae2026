@@ -52,9 +52,6 @@ impl Plugin for GamePlugin {
                     crate::systems::save_load_system::restore_loaded_data_system,
                     crate::systems::save_load_system::save_game_system,
                     crate::systems::save_load_system::load_game_system,
-                    crate::systems::npc_sprite::update_npc_sprite_system,
-                    crate::systems::shadow::shadow_casting_system,
-                    crate::systems::visibility::visibility_system,
                     crate::systems::tile_animation::tile_animation_system,
                     crate::systems::focus_system::focus_detection_system,
                     crate::systems::focus_highlight::focus_highlight_system,
@@ -66,8 +63,16 @@ impl Plugin for GamePlugin {
                 Update,
                 (
                     crate::systems::collision::player_collision_system,
-                    crate::systems::player_sprite::update_player_sprite_system,
-                ),
+                    crate::systems::visibility::process_map_visibility_system,
+                    crate::systems::visibility::npc_line_of_sight_system,
+                    crate::systems::npc_sprite::update_npc_sprite_system,
+                    crate::systems::shadow::shadow_casting_system,
+                )
+                    .chain(),
+            )
+            .add_systems(
+                Update,
+                crate::systems::player_sprite::update_player_sprite_system,
             )
             .add_systems(
                 Update,

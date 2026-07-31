@@ -142,7 +142,7 @@ pub fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
                 custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
                 ..default()
             },
-            Transform::from_translation(Vec3::new(world_x, world_y, 0.05)), // Below shadows (0.1)
+            Transform::from_translation(Vec3::new(world_x, world_y, 0.5)), // NPCs remain visible above shadows (0.1)
             crate::components::MapEntity,
         ));
     }
@@ -215,7 +215,8 @@ pub fn render_map_tiles(
                 };
 
                 // Z-Index Sorting:
-                // Floor (0.0) < Objects/NPCs (0.05) < Shadow (0.1) < Wall (0.2) < Player (0.5)
+                // Floor (0.0) < Objects (0.05) < Shadow (0.1) < Wall (0.2)
+                // < NPC (0.5) < Player (1.0)
                 let z_index = if tile_id < 18 {
                     0.0 // Floor
                 } else if (tile_id >= 54 && tile_id < 72) || (tile_id >= 144 && tile_id <= 148) {
@@ -237,10 +238,8 @@ pub fn render_map_tiles(
                 ));
 
                 // 그림자를 생성해야 하는 타일인지 확인 (시야를 막는 타일만 그림자 생성)
-                if !crate::core::tiles::is_transmittable_tile(tile_id) {
+                if crate::core::tiles::casts_shadow(tile_id) {
                     entity_cmds.insert(crate::systems::shadow::ShadowCaster {
-                        tile_x: x as i32,
-                        tile_y: y as i32,
                         shadow_entity: None,
                     });
                 }
@@ -296,7 +295,10 @@ pub fn update_map_tiles_system(
     screen_color: Res<ScreenColorMask>,
     mut tile_query: Query<
         (&crate::components::TilePosition, &mut Sprite),
-        With<crate::components::MapEntity>,
+        (
+            With<crate::components::MapEntity>,
+            Without<crate::components::Npc>,
+        ),
     >,
 ) {
     // Only run if MapData has changed

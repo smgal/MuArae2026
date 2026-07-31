@@ -3,8 +3,15 @@
 
 use bevy::prelude::*;
 
+/// 플레이어에서 NPC의 중심/양측으로 보낸 세 시선 중 도달한 ray 수입니다.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NpcLineOfSight {
+    pub rays_reached: u8,
+}
+
 /// NPC 마커 컴포넌트
 #[derive(Component, Debug, Clone)]
+#[require(NpcLineOfSight)]
 #[allow(dead_code)]
 pub struct Npc {
     /// NPC 이름 (대화/표시용)

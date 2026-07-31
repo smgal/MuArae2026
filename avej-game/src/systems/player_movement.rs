@@ -94,15 +94,21 @@ pub fn player_input_system(
             }
         }
 
-        // Apply final position
+        // 실제 이동량을 먼저 계산한다. 충돌로 제자리에 머문 경우 Transform을 다시
+        // 대입하지 않아 그림자 등 Changed<Transform> 소비자를 불필요하게 깨우지 않는다.
         let old_x = transform.translation.x;
         let old_y = transform.translation.y;
+        let dx = final_x - old_x;
+        let dy = final_y - old_y;
+
+        if dx == 0.0 && dy == 0.0 {
+            continue;
+        }
+
         transform.translation.x = final_x;
         transform.translation.y = final_y;
 
         // Update Direction based on actual movement
-        let dx = final_x - old_x;
-        let dy = final_y - old_y;
         if dx.abs() > dy.abs() {
             *direction = if dx > 0.0 {
                 Direction::Right

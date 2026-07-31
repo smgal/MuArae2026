@@ -76,6 +76,14 @@ pub fn is_transmittable_tile(tile_id: u32) -> bool {
     false
 }
 
+/// 그림자를 생성하고 시야를 막는 타일인지 확인.
+///
+/// 그림자와 가시성 시스템이 서로 다른 타일 규칙을 갖지 않도록 투과성의
+/// 정확한 반대 의미로 정의합니다.
+pub fn casts_shadow(tile_id: u32) -> bool {
+    !is_transmittable_tile(tile_id)
+}
+
 /// 자동으로 LOOK 이벤트가 발생하는 오브젝트인지 확인 (LOOKABLE_OBJECT_SET)
 #[allow(dead_code)]
 pub fn is_lookable_tile(tile_id: u32) -> bool {
@@ -86,4 +94,48 @@ pub fn is_lookable_tile(tile_id: u32) -> bool {
         return true;
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shadow_casting_is_the_inverse_of_transmittability() {
+        for tile_id in 0..=OBJ_MOVEABLE_END {
+            assert_eq!(
+                casts_shadow(tile_id),
+                !is_transmittable_tile(tile_id),
+                "tile {tile_id} must use one consistent vision/shadow rule"
+            );
+        }
+    }
+
+    #[test]
+    fn representative_walls_doors_and_windows_have_expected_shadow_behavior() {
+        let opaque_tiles = [
+            18,
+            35,
+            OBJ_DOOR_CLOSE,
+            OBJ_DOOR_LOCKED_CLOSE,
+            OBJ_DOOR_NAMED_CLOSE,
+        ];
+        for tile_id in opaque_tiles {
+            assert!(!is_transmittable_tile(tile_id));
+            assert!(casts_shadow(tile_id));
+        }
+
+        let transparent_tiles = [
+            OBJ_DOOR_WINDOWED_CLOSE,
+            OBJ_DOOR_WINDOWED_OPEN,
+            OBJ_DOOR_OPEN,
+            OBJ_DOOR_LOCKED_OPEN,
+            OBJ_DOOR_NAMED_OPEN,
+            OBJ_WINDOW,
+        ];
+        for tile_id in transparent_tiles {
+            assert!(is_transmittable_tile(tile_id));
+            assert!(!casts_shadow(tile_id));
+        }
+    }
 }

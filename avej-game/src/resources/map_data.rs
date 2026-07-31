@@ -148,7 +148,7 @@ impl MapData {
     /// MapData::refresh_tile_sprite_at(world, x2, y2);
     /// ```
     pub fn refresh_tile_sprite_at(world: &mut World, x: u32, y: u32) {
-        use crate::components::{MapEntity, TilePosition};
+        use crate::components::{MapEntity, Npc, TilePosition};
         use crate::core::config::{TILE_HEIGHT, TILE_WIDTH};
         use crate::resources::screen_color::ScreenColorMask;
         use crate::resources::tile_sheet::TileSheet;
@@ -191,18 +191,17 @@ impl MapData {
                 Self::fallback_color_sprite(tile_id, screen_color)
             };
 
-            // Shadow casting logic (matching initial render logic)
-            // Only walls (18~35) and doors (36~43) cast shadows, not objects (44~71)
-            // Exclude open doors: 37, 39, 41, 43
-            let should_cast_shadow =
-                tile_id >= 18 && tile_id < 44 && !matches!(tile_id, 37 | 39 | 41 | 43);
+            // 초기 맵 렌더링과 같은 단일 투과성 규칙을 사용한다.
+            let should_cast_shadow = crate::core::tiles::casts_shadow(tile_id);
 
             (new_sprite, screen_color, should_cast_shadow)
         };
 
         // 이제 world를 mutable하게 빌려서 쿼리 실행
-        let mut query =
-            world.query_filtered::<(Entity, &TilePosition, &mut Sprite), With<MapEntity>>();
+        let mut query = world.query_filtered::<
+            (Entity, &TilePosition, &mut Sprite),
+            (With<MapEntity>, Without<Npc>),
+        >();
 
         // Find the tile entity
         let tile_entity = {
@@ -228,8 +227,6 @@ impl MapData {
                 let mut entity_mut = world.entity_mut(entity);
                 if !entity_mut.contains::<crate::systems::shadow::ShadowCaster>() {
                     entity_mut.insert(crate::systems::shadow::ShadowCaster {
-                        tile_x: x as i32,
-                        tile_y: y as i32,
                         shadow_entity: None,
                     });
                 }

@@ -215,10 +215,11 @@ impl MapScript for Map02Script {
                         action_log
                             .add_monolog_message("내 방의 주방(?)으로 통하는 문이다.".to_string());
                     }
-                    if let Some(mut map_data) = world.get_resource_mut::<MapData>() {
-                        if let Some(current_tile) = map_data.get_tile(7, 8) {
-                            map_data.set_tile(7, 8, current_tile ^ 1);
-                        }
+                    let current_tile = world
+                        .get_resource::<MapData>()
+                        .and_then(|map_data| map_data.get_tile(7, 8));
+                    if let Some(current_tile) = current_tile {
+                        MapData::set_tile_and_update_sprite(world, 7, 8, current_tile ^ 1);
                     }
                 }
             }

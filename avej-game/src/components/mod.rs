@@ -11,8 +11,8 @@ pub struct MainCamera;
 
 pub use focus::{FocusCache, FocusHighlight, FocusTarget, FocusType};
 pub use npc::{
-    add_pattern_from_anime_table, face_index_from_char_type, Npc, NpcId, NpcSpriteAnimation,
-    NpcTilePosition,
+    add_pattern_from_anime_table, face_index_from_char_type, Npc, NpcId, NpcLineOfSight,
+    NpcSpriteAnimation, NpcTilePosition,
 };
 pub use player::{Direction, InputDirection, Player, PlayerAbility, PlayerParameter, TilePosition};
 
