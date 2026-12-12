@@ -1,213 +1,320 @@
-use crate::components::{Direction, FocusTarget, FocusType, Npc, Player, TilePosition};
-use crate::resources::MapData;
+use crate::components::focus::tile_display_name;
+use crate::components::{
+    Direction, FocusCache, FocusTarget, FocusType, InputDirection, Npc, NpcId, NpcLineOfSight,
+    Player, TilePosition,
+};
+use crate::core::tiles::{OBJ_DOOR_BASE, OBJ_DOOR_NAMED_OPEN};
+use crate::resources::{EventType, MapData};
 use bevy::prelude::*;
 
+struct FocusCandidate {
+    x: u32,
+    y: u32,
+    focus_type: FocusType,
+    event_id: Option<i32>,
+    npc_id: Option<u32>,
+    name: String,
+    dist_sq: i32,
+}
+
 /// 포커스 감지 시스템
-/// 플레이어가 바라보는 방향의 타일을 감지하고 이벤트 타입을 결정
-/// 우선순위: 1) InputDirection (키 입력) 2) Direction (실제 이동)
-/// 캐시: 타겟 타일이 변경될 때만 재평가
+/// 1) 수동 모드([Q] 보기 / [S] 찾기 / [W] 대화)가 활성화된 경우 주변 후보를 탐색·순환
+/// 2) 플레이어가 새 타일로 이동하면 수동 모드를 해제하고 방향 기반 자동 포커스로 복귀
 pub fn focus_detection_system(
-    player_query: Query<
-        (
-            &TilePosition,
-            &crate::components::InputDirection,
-            &Direction,
-        ),
-        With<Player>,
-    >,
-    npc_query: Query<(&TilePosition, &crate::components::NpcId), With<Npc>>,
+    player_query: Query<(&TilePosition, &InputDirection, &Direction), With<Player>>,
+    npc_query: Query<(&TilePosition, &NpcId, &Npc, &NpcLineOfSight), With<Npc>>,
     map_data: Res<MapData>,
     mut commands: Commands,
     focus_query: Query<Entity, With<FocusTarget>>,
-    mut cache: ResMut<crate::components::FocusCache>,
+    mut cache: ResMut<FocusCache>,
 ) {
-    // 기존 포커스 타겟 제거
+    // 기존 포커스 타겟 엔티티 정리 (매 프레임 최신 상태로 스폰)
     for entity in focus_query.iter() {
         commands.entity(entity).despawn();
     }
 
-    // 플레이어 위치와 방향 가져오기
     let Ok((player_tile, input_dir, movement_dir)) = player_query.single() else {
         return;
     };
 
-    // Phase 1: InputDirection Check (Supports Diagonal)
-    // InputDirection is Vec2 (e.g., (1.0, 1.0) for Up-Right)
-    // Bevy World Y+ is Up, but Tile Map Y+ is Down.
-    // So Input Y+ means Tile Y- (Decrease index).
-    let dx = input_dir.0.x as i32;
-    let dy = -input_dir.0.y as i32; // Invert Y for tile coordinates
+    // 플레이어가 다른 타일로 이동하면 수동 모드 해제
+    if cache.last_player_tile != Some((player_tile.x, player_tile.y)) {
+        if cache.last_player_tile.is_some() && cache.manual_mode.is_some() {
+            cache.manual_mode = None;
+            cache.cycle_offset = 0;
+            cache.candidate_count = 0;
+        }
+        cache.last_player_tile = Some((player_tile.x, player_tile.y));
+    }
 
+    // 1. 수동 포커스 모드 ([Q] Look / [S] Search / [W] Talk)
+    if let Some(mode) = cache.manual_mode {
+        let candidates = collect_candidates(mode, player_tile, &npc_query, &map_data);
+        cache.candidate_count = candidates.len();
+
+        if candidates.is_empty() {
+            cache.last_target = None;
+            cache.focus_type = FocusType::None;
+            cache.event_id = None;
+            cache.npc_id = None;
+            cache.target_name.clear();
+            return;
+        }
+
+        let idx = cache.cycle_offset % candidates.len();
+        cache.cycle_offset = idx;
+        let chosen = &candidates[idx];
+
+        cache.last_target = Some((chosen.x, chosen.y));
+        cache.focus_type = chosen.focus_type;
+        cache.event_id = chosen.event_id;
+        cache.npc_id = chosen.npc_id;
+        cache.target_name = chosen.name.clone();
+
+        commands.spawn(FocusTarget {
+            tile_x: chosen.x,
+            tile_y: chosen.y,
+            focus_type: chosen.focus_type,
+            label: chosen.name.clone(),
+        });
+        return;
+    }
+
+    // 2. 자동 방향 포커스 (InputDirection 우선 -> Direction 폴백)
+    let dx = input_dir.0.x as i32;
+    let dy = -input_dir.0.y as i32;
     let target_x = (player_tile.x as i32 + dx).max(0) as u32;
     let target_y = (player_tile.y as i32 + dy).max(0) as u32;
 
-    let mut final_target = None;
-
-    // Check direct input target (Diagonal or Cardinal)
+    let mut chosen = None;
     if target_x < map_data.width && target_y < map_data.height {
-        // If there's something here, focus it.
-        if check_focus_at_tile_with_details(target_x, target_y, &npc_query, &map_data).is_some() {
-            final_target = Some((target_x, target_y));
-        }
+        chosen = check_focus_at_tile(target_x, target_y, &npc_query, &map_data);
     }
 
-    // Phase 2: Fallback to Face Direction (Cardinal)
-    // If no target found at direct input (e.g. diagonal empty), try the cardinal direction the player is facing.
-    if final_target.is_none() {
+    if chosen.is_none() {
         let (dx2, dy2) = movement_dir.to_delta();
         let target_x2 = (player_tile.x as i32 + dx2).max(0) as u32;
         let target_y2 = (player_tile.y as i32 + dy2).max(0) as u32;
-
         if target_x2 < map_data.width && target_y2 < map_data.height {
-            // Just set it as target, validation happens later or we accept empty focus?
-            // Usually we only focus if there is something.
-            // But valid tile should be focused if it's "selectable"?
-            // Existing code set final_target if valid pos.
-            // Let's trigger check loop below to see if it's a valid event.
-            final_target = Some((target_x2, target_y2));
+            chosen = check_focus_at_tile(target_x2, target_y2, &npc_query, &map_data);
         }
     }
 
-    // 타겟이 없으면 캐시 초기화
-    let Some((final_x, final_y)) = final_target else {
+    cache.candidate_count = 0;
+
+    if let Some(c) = chosen {
+        cache.last_target = Some((c.x, c.y));
+        cache.focus_type = c.focus_type;
+        cache.event_id = c.event_id;
+        cache.npc_id = c.npc_id;
+        cache.target_name = c.name.clone();
+
+        commands.spawn(FocusTarget {
+            tile_x: c.x,
+            tile_y: c.y,
+            focus_type: c.focus_type,
+            label: c.name,
+        });
+    } else {
         cache.last_target = None;
         cache.focus_type = FocusType::None;
         cache.event_id = None;
         cache.npc_id = None;
-        return;
-    };
-
-    // 타겟이 변경되었는지 확인
-    let target_changed = cache.last_target != Some((final_x, final_y));
-
-    if target_changed {
-        // 타겟 변경됨 - 재평가
-        if let Some((focus_type, event_id, npc_id)) =
-            check_focus_at_tile_with_details(final_x, final_y, &npc_query, &map_data)
-        {
-            // 캐시 업데이트
-            cache.last_target = Some((final_x, final_y));
-            cache.focus_type = focus_type;
-            cache.event_id = event_id;
-            cache.npc_id = npc_id;
-
-            // 로그 출력 (타겟 변경 시에만)
-            match focus_type {
-                FocusType::Look => {
-                    if let Some(eid) = event_id {
-                        println!("[EVT][LOOK] ID {} at ({}, {})", eid, final_x, final_y);
-                    }
-                }
-                FocusType::Search => {
-                    if let Some(eid) = event_id {
-                        println!("[EVT][SRCH] ID {} at ({}, {})", eid, final_x, final_y);
-                    }
-                }
-                FocusType::Talk => {
-                    if let Some(nid) = npc_id {
-                        println!("[EVT][TALK] ID {} at ({}, {})", nid, final_x, final_y);
-                    }
-                }
-                FocusType::Action => {
-                    if let Some(eid) = event_id {
-                        println!("[EVT][ACTN] ID {} at ({}, {})", eid, final_x, final_y);
-                    }
-                }
-                FocusType::Open => {
-                    if let Some(eid) = event_id {
-                        println!("[EVT][OPEN] ID {} at ({}, {})", eid, final_x, final_y);
-                    }
-                }
-                _ => {}
-            }
-
-            spawn_focus_target(&mut commands, final_x, final_y, focus_type);
-        } else {
-            // 이벤트 없음
-            cache.last_target = Some((final_x, final_y));
-            cache.focus_type = FocusType::None;
-            cache.event_id = None;
-            cache.npc_id = None;
-        }
-    } else {
-        // 타겟 동일 - 캐시된 값 사용 (재평가 없음, 로그 출력 없음)
-        if cache.focus_type != FocusType::None {
-            spawn_focus_target(&mut commands, final_x, final_y, cache.focus_type);
-        }
+        cache.target_name.clear();
     }
 }
 
-/// 특정 타일에서 포커스 타입 및 상세 정보 확인
-fn check_focus_at_tile_with_details(
+fn collect_candidates(
+    mode: FocusType,
+    player_tile: &TilePosition,
+    npc_query: &Query<(&TilePosition, &NpcId, &Npc, &NpcLineOfSight), With<Npc>>,
+    map_data: &MapData,
+) -> Vec<FocusCandidate> {
+    let px = player_tile.x as i32;
+    let py = player_tile.y as i32;
+    let mut out = Vec::new();
+
+    match mode {
+        FocusType::Talk => {
+            // 시야(3-ray LOS > 0) 내 반경 4타일 NPC 수집
+            for (pos, npc_id, npc, los) in npc_query.iter() {
+                let dx = pos.x as i32 - px;
+                let dy = pos.y as i32 - py;
+                let dist_sq = dx * dx + dy * dy;
+                if dist_sq <= 16 && los.rays_reached > 0 {
+                    let name = if npc.name.is_empty() {
+                        "이름을 모르는 사람".to_string()
+                    } else {
+                        npc.name.clone()
+                    };
+                    out.push(FocusCandidate {
+                        x: pos.x,
+                        y: pos.y,
+                        focus_type: FocusType::Talk,
+                        event_id: None,
+                        npc_id: Some(npc_id.0),
+                        name,
+                        dist_sq,
+                    });
+                }
+            }
+        }
+        FocusType::Look => {
+            // 반경 3타일 이내 Read 이벤트 또는 관찰 가능한 오브젝트(54..=75, 명패 문 42)
+            let radius = 3i32;
+            for oy in -radius..=radius {
+                for ox in -radius..=radius {
+                    if ox == 0 && oy == 0 {
+                        continue;
+                    }
+                    let tx = px + ox;
+                    let ty = py + oy;
+                    if tx < 0 || ty < 0 {
+                        continue;
+                    }
+                    let (ux, uy) = (tx as u32, ty as u32);
+                    if ux >= map_data.width || uy >= map_data.height {
+                        continue;
+                    }
+                    let read_eid = map_data
+                        .events
+                        .iter()
+                        .find(|e| e.pos == (ux, uy) && matches!(e.event_type, EventType::Read))
+                        .map(|e| e.id);
+                    let tile_id = map_data.get_tile(ux, uy).unwrap_or(0);
+                    let is_lookable_tile = (54..=75).contains(&tile_id) || tile_id == 42;
+
+                    if read_eid.is_some() || is_lookable_tile {
+                        out.push(FocusCandidate {
+                            x: ux,
+                            y: uy,
+                            focus_type: FocusType::Look,
+                            event_id: read_eid,
+                            npc_id: None,
+                            name: tile_display_name(tile_id).to_string(),
+                            dist_sq: ox * ox + oy * oy,
+                        });
+                    }
+                }
+            }
+        }
+        FocusType::Search => {
+            // 인접 1~2타일 이내 Search 이벤트 또는 조사 가능한 오브젝트
+            let radius = 2i32;
+            for oy in -radius..=radius {
+                for ox in -radius..=radius {
+                    if ox == 0 && oy == 0 {
+                        continue;
+                    }
+                    let tx = px + ox;
+                    let ty = py + oy;
+                    if tx < 0 || ty < 0 {
+                        continue;
+                    }
+                    let (ux, uy) = (tx as u32, ty as u32);
+                    if ux >= map_data.width || uy >= map_data.height {
+                        continue;
+                    }
+                    let search_eid = map_data
+                        .events
+                        .iter()
+                        .find(|e| e.pos == (ux, uy) && matches!(e.event_type, EventType::Search))
+                        .map(|e| e.id);
+                    let tile_id = map_data.get_tile(ux, uy).unwrap_or(0);
+                    let is_searchable_obj = (54..=74).contains(&tile_id);
+
+                    if search_eid.is_some() || (ox.abs() <= 1 && oy.abs() <= 1 && is_searchable_obj)
+                    {
+                        out.push(FocusCandidate {
+                            x: ux,
+                            y: uy,
+                            focus_type: FocusType::Search,
+                            event_id: search_eid,
+                            npc_id: None,
+                            name: tile_display_name(tile_id).to_string(),
+                            dist_sq: ox * ox + oy * oy,
+                        });
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+
+    // 거리순(가까운 순), 동일 거리면 좌상단 순 정렬
+    out.sort_by_key(|c| (c.dist_sq, c.y, c.x));
+    out
+}
+
+fn check_focus_at_tile(
     tile_x: u32,
     tile_y: u32,
-    npc_query: &Query<(&TilePosition, &crate::components::NpcId), With<Npc>>,
+    npc_query: &Query<(&TilePosition, &NpcId, &Npc, &NpcLineOfSight), With<Npc>>,
     map_data: &MapData,
-) -> Option<(FocusType, Option<i32>, Option<u32>)> {
-    // 우선순위 1: Talk (NPC)
-    for (npc_tile, npc_id) in npc_query.iter() {
+) -> Option<FocusCandidate> {
+    // 1. NPC (Talk)
+    for (npc_tile, npc_id, npc, _) in npc_query.iter() {
         if npc_tile.x == tile_x && npc_tile.y == tile_y {
-            return Some((FocusType::Talk, None, Some(npc_id.0)));
+            let name = if npc.name.is_empty() {
+                "이름을 모르는 사람".to_string()
+            } else {
+                npc.name.clone()
+            };
+            return Some(FocusCandidate {
+                x: tile_x,
+                y: tile_y,
+                focus_type: FocusType::Talk,
+                event_id: None,
+                npc_id: Some(npc_id.0),
+                name,
+                dist_sq: 1,
+            });
         }
     }
 
-    // 우선순위 2: Door tiles (Pascal: in SET_OBJ_DOOR)
-    if let Some(tile_id) = map_data.get_tile(tile_x, tile_y) {
-        use crate::core::tiles::*;
+    let tile_id = map_data.get_tile(tile_x, tile_y).unwrap_or(0);
 
-        if tile_id >= OBJ_DOOR_BASE && tile_id <= OBJ_DOOR_NAMED_OPEN {
-            // 36..43
-            // Check if there's an Open event registered for this tile
-            let open_event_id = map_data
-                .events
-                .iter()
-                .find(|e| {
-                    e.pos.0 == tile_x
-                        && e.pos.1 == tile_y
-                        && matches!(e.event_type, crate::resources::EventType::Open)
-                })
-                .map(|e| e.id);
-
-            // Return FocusType::Open with event_id if exists, None if not (for auto-toggle)
-            return Some((FocusType::Open, open_event_id, None));
-        }
+    // 2. 문 타일 (Open)
+    if (OBJ_DOOR_BASE..=OBJ_DOOR_NAMED_OPEN).contains(&tile_id) {
+        let open_event_id = map_data
+            .events
+            .iter()
+            .find(|e| e.pos == (tile_x, tile_y) && matches!(e.event_type, EventType::Open))
+            .map(|e| e.id);
+        return Some(FocusCandidate {
+            x: tile_x,
+            y: tile_y,
+            focus_type: FocusType::Open,
+            event_id: open_event_id,
+            npc_id: None,
+            name: tile_display_name(tile_id).to_string(),
+            dist_sq: 1,
+        });
     }
 
-    // 우선순위 3 & 4 & 5: Search, Look, Action (이벤트)
+    // 3. 맵 이벤트 (Search -> Read -> Action -> Open)
     for event in &map_data.events {
-        if event.pos.0 == tile_x && event.pos.1 == tile_y {
-            use crate::resources::EventType;
-
-            // Search 우선
-            if matches!(event.event_type, EventType::Search) {
-                return Some((FocusType::Search, Some(event.id), None));
-            }
-
-            // Look (Read)
-            if matches!(event.event_type, EventType::Read) {
-                return Some((FocusType::Look, Some(event.id), None));
-            }
-
-            // Action
-            if matches!(event.event_type, EventType::Action) {
-                return Some((FocusType::Action, Some(event.id), None));
-            }
-
-            // Open (이미 위에서 문 타일로 처리되었으므로 여기는 도달하지 않음)
-            if matches!(event.event_type, EventType::Open) {
-                return Some((FocusType::Open, Some(event.id), None));
+        if event.pos == (tile_x, tile_y) {
+            let ft = match event.event_type {
+                EventType::Search => Some(FocusType::Search),
+                EventType::Read => Some(FocusType::Look),
+                EventType::Action => Some(FocusType::Action),
+                EventType::Open => Some(FocusType::Open),
+                _ => None,
+            };
+            if let Some(focus_type) = ft {
+                return Some(FocusCandidate {
+                    x: tile_x,
+                    y: tile_y,
+                    focus_type,
+                    event_id: Some(event.id),
+                    npc_id: None,
+                    name: tile_display_name(tile_id).to_string(),
+                    dist_sq: 1,
+                });
             }
         }
     }
 
     None
-}
-
-/// 포커스 타겟 엔티티 생성
-fn spawn_focus_target(commands: &mut Commands, tile_x: u32, tile_y: u32, focus_type: FocusType) {
-    commands.spawn(FocusTarget {
-        tile_x,
-        tile_y,
-        focus_type,
-    });
 }

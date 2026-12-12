@@ -1,16 +1,13 @@
-// UI 모듈
+// UI 모듈 (시안 4-3 확정 레이아웃)
 
 pub mod camera;
 pub mod console;
+pub mod context_dock;
+pub mod help;
 pub mod input;
 pub mod inventory;
 pub mod layout;
 pub mod status;
 
 pub use camera::update_camera_viewport;
-pub use console::ConsoleLog;
-// pub use input::{ButtonAction, InputButton}; // Unused
 pub use layout::setup_ui_layout_system;
-// pub use status::{StatusTextHp, StatusTextMp, StatusTextName}; // Unused
-
-// Duplicates removed

@@ -8,6 +8,24 @@ bevy = { version = "0.18", features = ["default_font"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
+[profile.dev.package.cosmic-text]
+opt-level = 3
+
+[profile.dev.package.ttf-parser]
+opt-level = 3
+
+[profile.dev.package.swash]
+opt-level = 3
+
+[profile.dev.package.fontdb]
+opt-level = 3
+
+[profile.dev.package.skrifa]
+opt-level = 3
+
+[profile.dev.package.harfrust]
+opt-level = 3
+
 [profile.release]
 opt-level = 3
 lto = "thin"           # "true" 보다 메모리를 훨씬 적게 씁니다.

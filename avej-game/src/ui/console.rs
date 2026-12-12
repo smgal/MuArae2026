@@ -1,5 +1,12 @@
 #![allow(dead_code)]
-// Unused imports removed
+//! 통합 서사·관찰·대화 로그 ([R1+R2] 관찰 · 서사 기록)
+//! 기존 맵 스크립트 호환성을 위해 `ConsoleLog`와 `ActionLog` API를 유지하되,
+//! 단일 `UnifiedLog` 스트림으로 통합해 좌측 3px 시맨틱 컬러 바 + `{키워드}` 하이라이트로 렌더링한다.
+
+use crate::core::config::{UI_FONT_PATH, UI_FONT_SIZE};
+use crate::core::game_state::GameState;
+use crate::resources::{DialogueState, ScreenColorMask};
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
 /// 로그 메시지 색상 타입 (테마 연동용)
@@ -10,6 +17,7 @@ pub enum LogColorType {
     Monolog,
     Event,
     Help,
+    Keyword,
 }
 
 /// 콘솔 메시지의 한 섹션 (텍스트 + 선택적 색상)
@@ -17,35 +25,24 @@ pub enum LogColorType {
 pub struct ConsoleSection {
     pub text: String,
     pub color_type: LogColorType,
-    pub color: Option<Color>, // 명시적 색상 지정 (있으면 color_type 무시)
+    pub color: Option<Color>,
+    pub is_keyword: bool,
 }
 
 /// 콘솔 메시지 (한 줄)
 #[derive(Debug, Clone)]
 pub struct ConsoleMessage {
     pub sections: Vec<ConsoleSection>,
+    pub bar_type: LogColorType,
 }
 
 /// 로그 데이터 (메시지 및 스크롤 상태 공용 구조체)
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct LogData {
     pub messages: Vec<ConsoleMessage>,
-    pub scroll_offset: f32, // 픽셀 단위 스크롤 오프셋 (현재는 사용 안함)
-    pub auto_scroll_delay: Option<u32>, // 새 메시지 추가 시 하단으로 이동 (프레임 딜레이)
-    /// 지금까지 추가된 메시지의 누적 개수 (단조 증가, front-trim 무관).
-    /// UI 증분 렌더링에서 "새로 추가된 메시지 수"를 계산하는 데 사용.
+    pub scroll_offset: f32,
+    pub auto_scroll_delay: Option<u32>,
     pub total_pushed: u64,
-}
-
-impl Default for LogData {
-    fn default() -> Self {
-        Self {
-            messages: Vec::new(),
-            scroll_offset: 0.0,
-            auto_scroll_delay: None,
-            total_pushed: 0,
-        }
-    }
 }
 
 impl LogData {
@@ -53,14 +50,15 @@ impl LogData {
         Self::default()
     }
 
-    /// 기본 색상을 사용하여 메시지 추가
     pub fn add_message(&mut self, msg: String, color_type: LogColorType, auto_scroll: bool) {
         self.messages.push(ConsoleMessage {
             sections: vec![ConsoleSection {
-                text: msg.clone(),
+                text: msg,
                 color_type,
                 color: None,
+                is_keyword: false,
             }],
+            bar_type: color_type,
         });
         self.total_pushed += 1;
         if auto_scroll {
@@ -69,12 +67,12 @@ impl LogData {
         self.trim_messages();
     }
 
-    /// Rich Text 메시지 추가
     pub fn add_styled_message(&mut self, sections: Vec<ConsoleSection>, auto_scroll: bool) {
         if sections.is_empty() {
             return;
         }
-        self.messages.push(ConsoleMessage { sections });
+        let bar_type = sections[0].color_type;
+        self.messages.push(ConsoleMessage { sections, bar_type });
         self.total_pushed += 1;
         if auto_scroll {
             self.auto_scroll_delay = Some(2);
@@ -83,7 +81,7 @@ impl LogData {
     }
 
     fn trim_messages(&mut self) {
-        if self.messages.len() > 100 {
+        while self.messages.len() > 100 {
             self.messages.remove(0);
         }
     }
@@ -95,27 +93,19 @@ impl LogData {
     }
 }
 
-/// 게임 내 콘솔 로그 (우측, 사용자 Action 결과용)
-#[derive(Resource)]
+/// 사용자 액션·대화 결과 로그 (맵 스크립트 호환용)
+#[derive(Resource, Default)]
 pub struct ConsoleLog(pub LogData);
-
-impl Default for ConsoleLog {
-    fn default() -> Self {
-        Self(LogData::default())
-    }
-}
 
 impl ConsoleLog {
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 일반 메시지 추가 (text_normal)
     pub fn add_message(&mut self, msg: String) {
         self.0.add_message(msg, LogColorType::Normal, true);
     }
 
-    /// 이벤트/알림 메시지 추가 (text_event)
     pub fn add_event_message(&mut self, msg: String) {
         self.0.add_message(msg, LogColorType::Event, true);
     }
@@ -129,28 +119,19 @@ impl ConsoleLog {
     }
 }
 
-/// 시스템 액션 로그 (좌측 상단, 자동 발생 이벤트용) - 자동 스크롤 없음
-#[derive(Resource)]
+/// 독백·진입 이벤트·도움말 로그 (맵 스크립트 호환용)
+#[derive(Resource, Default)]
 pub struct ActionLog(pub LogData);
 
-impl Default for ActionLog {
-    fn default() -> Self {
-        Self(LogData::default())
-    }
-}
-
 impl ActionLog {
-    /// 일반 메시지 추가
     pub fn add_message(&mut self, msg: String) {
         self.0.add_message(msg, LogColorType::Monolog, false);
     }
 
-    /// Monolog 스타일 메시지 추가
     pub fn add_monolog_message(&mut self, msg: String) {
         self.0.add_message(msg, LogColorType::Monolog, false);
     }
 
-    /// Help 스타일 메시지 추가
     pub fn add_help_message(&mut self, msg: String) {
         self.0.add_message(msg, LogColorType::Help, false);
     }
@@ -160,99 +141,163 @@ impl ActionLog {
     }
 }
 
-/// 콘솔 UI 텍스트 마커 컴포넌트
-#[allow(dead_code)]
-#[derive(Component)]
-pub struct ConsoleText;
+/// 시안 4-3 단일 통합 서사 로그 ([R1+R2])
+#[derive(Resource, Default)]
+pub struct UnifiedLog {
+    pub data: LogData,
+    pub last_console_total: u64,
+    pub last_action_total: u64,
+}
 
-/// 로그 컨테이너의 증분 렌더링 진행 상태.
-/// `last_total`은 이 컨테이너에 마지막으로 반영한 `LogData::total_pushed` 값.
+/// 로그 컨테이너의 증분 렌더링 진행 상태
 #[derive(Component, Default)]
 pub struct LogRenderState {
     pub last_total: u64,
 }
 
-/// 콘솔 UI 스크롤 컨테이너 마커
+/// 통합 로그 스크롤 컨테이너 마커
 #[derive(Component)]
 pub struct ConsoleScrollContainer;
 
-/// 콘솔 UI 가시 영역(Viewport) 마커
+/// 통합 로그 가시 영역(Viewport) 마커
 #[derive(Component)]
 pub struct ConsoleViewport;
 
-/// ActionLog UI 스크롤 컨테이너 마커
-#[derive(Component)]
-pub struct ActionLogScrollContainer;
+/// `{키워드}` 패턴을 파싱하여 섹션 리스트로 분리하고 발견된 키워드를 반환
+pub fn parse_keyword_sections(
+    text: &str,
+    base_type: LogColorType,
+    explicit_color: Option<Color>,
+) -> (Vec<ConsoleSection>, Vec<String>) {
+    let mut sections = Vec::new();
+    let mut found_keywords = Vec::new();
+    let mut rest = text;
 
-/// ActionLog UI 가시 영역(Viewport) 마커
-#[derive(Component)]
-pub struct ActionLogViewport;
+    while let Some(open) = rest.find('{') {
+        let before = &rest[..open];
+        if !before.is_empty() {
+            sections.push(ConsoleSection {
+                text: before.to_string(),
+                color_type: base_type,
+                color: explicit_color,
+                is_keyword: false,
+            });
+        }
+        let after_open = &rest[open + 1..];
+        if let Some(close) = after_open.find('}') {
+            let kw = &after_open[..close];
+            if !kw.is_empty() {
+                found_keywords.push(kw.to_string());
+                sections.push(ConsoleSection {
+                    text: kw.to_string(),
+                    color_type: LogColorType::Keyword,
+                    color: None,
+                    is_keyword: true,
+                });
+            }
+            rest = &after_open[close + 1..];
+        } else {
+            sections.push(ConsoleSection {
+                text: rest[open..].to_string(),
+                color_type: base_type,
+                color: explicit_color,
+                is_keyword: false,
+            });
+            rest = "";
+            break;
+        }
+    }
 
-/// 콘솔 UI 업데이트 시스템 (ConsoleLog 전용)
+    if !rest.is_empty() {
+        sections.push(ConsoleSection {
+            text: rest.to_string(),
+            color_type: base_type,
+            color: explicit_color,
+            is_keyword: false,
+        });
+    }
+
+    (sections, found_keywords)
+}
+
+/// ActionLog + ConsoleLog -> UnifiedLog 병합 및 `{키워드}` 자동 수집 시스템
+pub fn sync_unified_log_system(
+    action_log: Res<ActionLog>,
+    console_log: Res<ConsoleLog>,
+    mut unified: ResMut<UnifiedLog>,
+    mut dialogue: ResMut<DialogueState>,
+) {
+    // 1. ActionLog 신규 항목 병합
+    if action_log.0.total_pushed > unified.last_action_total {
+        let new_count = (action_log.0.total_pushed - unified.last_action_total)
+            .min(action_log.0.messages.len() as u64) as usize;
+        let start = action_log.0.messages.len().saturating_sub(new_count);
+        for msg in &action_log.0.messages[start..] {
+            push_parsed_message(&mut unified.data, msg, &mut dialogue);
+        }
+        unified.last_action_total = action_log.0.total_pushed;
+    }
+
+    // 2. ConsoleLog 신규 항목 병합
+    if console_log.0.total_pushed > unified.last_console_total {
+        let new_count = (console_log.0.total_pushed - unified.last_console_total)
+            .min(console_log.0.messages.len() as u64) as usize;
+        let start = console_log.0.messages.len().saturating_sub(new_count);
+        for msg in &console_log.0.messages[start..] {
+            push_parsed_message(&mut unified.data, msg, &mut dialogue);
+        }
+        unified.last_console_total = console_log.0.total_pushed;
+    }
+}
+
+fn push_parsed_message(target: &mut LogData, msg: &ConsoleMessage, dialogue: &mut DialogueState) {
+    // 빈 줄은 구분 여백으로 유지
+    if msg.sections.iter().all(|s| s.text.trim().is_empty()) {
+        target.add_message(" ".to_string(), msg.bar_type, true);
+        return;
+    }
+
+    let mut out_sections = Vec::new();
+    for sec in &msg.sections {
+        let (parsed, kws) = parse_keyword_sections(&sec.text, sec.color_type, sec.color);
+        for kw in kws {
+            dialogue.discover_keyword(&kw);
+        }
+        out_sections.extend(parsed);
+    }
+
+    if !out_sections.is_empty() {
+        target.messages.push(ConsoleMessage {
+            sections: out_sections,
+            bar_type: msg.bar_type,
+        });
+        target.total_pushed += 1;
+        target.auto_scroll_delay = Some(2);
+        target.trim_messages();
+    }
+}
+
+/// 통합 로그 UI 렌더링 시스템 (증분 추가 + 색조 변경 시 전체 재구축)
 pub fn console_update_system(
     mut commands: Commands,
-    log: Res<ConsoleLog>,
-    screen_color: Res<crate::resources::screen_color::ScreenColorMask>,
+    unified: Res<UnifiedLog>,
+    screen_color: Res<ScreenColorMask>,
     mut scroll_container_query: Query<
         (Entity, Option<&Children>, &mut LogRenderState),
         With<ConsoleScrollContainer>,
     >,
     asset_server: Res<AssetServer>,
 ) {
-    if log.is_changed() || screen_color.is_changed() {
-        // 색상 마스크가 바뀌면 기존 메시지 색까지 갱신해야 하므로 전체 재구축한다.
-        update_log_ui(
-            &mut commands,
-            &log.0,
-            &screen_color,
-            &mut scroll_container_query,
-            &asset_server,
-            screen_color.is_changed(),
-        );
+    if !unified.is_changed() && !screen_color.is_changed() {
+        return;
     }
-}
 
-/// 액션 로그 UI 업데이트 시스템 (ActionLog 전용)
-pub fn action_log_update_system(
-    mut commands: Commands,
-    log: Res<ActionLog>,
-    screen_color: Res<crate::resources::screen_color::ScreenColorMask>,
-    mut scroll_container_query: Query<
-        (Entity, Option<&Children>, &mut LogRenderState),
-        With<ActionLogScrollContainer>,
-    >,
-    asset_server: Res<AssetServer>,
-) {
-    if log.is_changed() || screen_color.is_changed() {
-        update_log_ui(
-            &mut commands,
-            &log.0,
-            &screen_color,
-            &mut scroll_container_query,
-            &asset_server,
-            screen_color.is_changed(),
-        );
-    }
-}
-
-/// 로그 UI 업데이트 공통 로직 (증분 렌더링)
-///
-/// - `force_rebuild`가 true면 기존 자식을 전부 지우고 다시 그린다 (색상 마스크 변경 등).
-/// - 그렇지 않으면 새로 추가된 메시지만 append하고, 100개 cap으로 앞에서 밀려난 만큼만 제거한다.
-fn update_log_ui<T: Component>(
-    commands: &mut Commands,
-    log_data: &LogData,
-    screen_color: &crate::resources::screen_color::ScreenColorMask,
-    scroll_container_query: &mut Query<(Entity, Option<&Children>, &mut LogRenderState), With<T>>,
-    asset_server: &Res<AssetServer>,
-    force_rebuild: bool,
-) {
-    let font_handle = asset_server.load("fonts/NotoSansKR-Regular.ttf");
+    let font_handle = asset_server.load(UI_FONT_PATH);
+    let force_rebuild = screen_color.is_changed();
+    let log_data = &unified.data;
 
     for (container_entity, children_option, mut render_state) in scroll_container_query.iter_mut() {
         let prev_children = children_option.map(|c| c.iter().count()).unwrap_or(0);
-
-        // 단조 카운터 기준 새 메시지 수 (front-trim에도 안전). messages 길이로 상한.
         let new_count = (log_data.total_pushed - render_state.last_total)
             .min(log_data.messages.len() as u64) as usize;
 
@@ -263,15 +308,25 @@ fn update_log_ui<T: Component>(
                 }
             }
             for message in &log_data.messages {
-                spawn_message_row(commands, container_entity, message, screen_color, &font_handle);
+                spawn_unified_message_row(
+                    &mut commands,
+                    container_entity,
+                    message,
+                    &screen_color,
+                    &font_handle,
+                );
             }
-        } else {
-            // 새로 추가된 메시지(맨 뒤 new_count개)만 append.
-            let start = log_data.messages.len() - new_count;
+        } else if new_count > 0 {
+            let start = log_data.messages.len().saturating_sub(new_count);
             for message in &log_data.messages[start..] {
-                spawn_message_row(commands, container_entity, message, screen_color, &font_handle);
+                spawn_unified_message_row(
+                    &mut commands,
+                    container_entity,
+                    message,
+                    &screen_color,
+                    &font_handle,
+                );
             }
-            // 100개 cap으로 앞에서 밀려난 만큼 기존 자식을 앞에서부터 제거.
             let excess = (prev_children + new_count).saturating_sub(log_data.messages.len());
             if excess > 0 {
                 if let Some(children) = children_option {
@@ -286,180 +341,173 @@ fn update_log_ui<T: Component>(
     }
 }
 
-/// 메시지 한 줄(여러 색상 섹션 포함)을 컨테이너의 자식으로 spawn한다.
-fn spawn_message_row(
+/// 통합 로그 1행 스폰 (좌측 3px 시맨틱 컬러 바 + 16px DungGeunMo + `{키워드}` 배지)
+fn spawn_unified_message_row(
     commands: &mut Commands,
     container_entity: Entity,
     message: &ConsoleMessage,
-    screen_color: &crate::resources::screen_color::ScreenColorMask,
+    screen_color: &ScreenColorMask,
     font_handle: &Handle<Font>,
 ) {
+    let pal = &screen_color.palette;
+    let is_blank = message.sections.iter().all(|s| s.text.trim().is_empty());
+
+    let bar_color = if is_blank {
+        Color::NONE
+    } else {
+        match message.bar_type {
+            LogColorType::Normal => pal.primary,
+            LogColorType::Monolog => pal.text_monolog,
+            LogColorType::Event => pal.text_event,
+            LogColorType::Help | LogColorType::Keyword => pal.focus_accent,
+        }
+    };
+
     commands.entity(container_entity).with_children(|parent| {
         parent
             .spawn(Node {
                 width: Val::Percent(100.0),
-                height: Val::Auto,
+                min_height: Val::Px(if is_blank { 8.0 } else { 20.0 }),
                 flex_direction: FlexDirection::Row,
-                flex_wrap: FlexWrap::Wrap,
-                margin: UiRect::bottom(Val::Px(2.0)),
+                align_items: AlignItems::Stretch,
+                column_gap: Val::Px(8.0),
                 ..default()
             })
             .with_children(|row| {
-                for section in &message.sections {
-                    let color = if let Some(c) = section.color {
-                        c
-                    } else {
-                        match section.color_type {
-                            LogColorType::Normal => screen_color.palette.text_normal,
-                            LogColorType::Monolog => screen_color.palette.text_monolog,
-                            LogColorType::Event => screen_color.palette.text_event,
-                            LogColorType::Help => screen_color.palette.text_help,
+                // 좌측 3px 시맨틱 컬러 바
+                row.spawn((
+                    Node {
+                        width: Val::Px(3.0),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    BackgroundColor(bar_color),
+                ));
+
+                // 텍스트 섹션 래퍼 (줄바꿈 지원)
+                row.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_direction: FlexDirection::Row,
+                    flex_wrap: FlexWrap::Wrap,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|text_wrap| {
+                    for section in &message.sections {
+                        let color = section.color.unwrap_or(match section.color_type {
+                            LogColorType::Normal => pal.text_normal,
+                            LogColorType::Monolog => pal.text_monolog,
+                            LogColorType::Event => pal.text_event,
+                            LogColorType::Help => pal.text_help,
+                            LogColorType::Keyword => pal.text_keyword,
+                        });
+
+                        if section.is_keyword {
+                            text_wrap
+                                .spawn((
+                                    Node {
+                                        padding: UiRect::horizontal(Val::Px(3.0)),
+                                        margin: UiRect::horizontal(Val::Px(2.0)),
+                                        border: UiRect::bottom(Val::Px(1.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(pal.text_keyword.with_alpha(0.18)),
+                                    BorderColor::from(pal.text_keyword),
+                                ))
+                                .with_children(|kw| {
+                                    kw.spawn((
+                                        Text::new(&section.text),
+                                        TextFont {
+                                            font: font_handle.clone(),
+                                            font_size: UI_FONT_SIZE,
+                                            ..default()
+                                        },
+                                        TextColor(pal.text_keyword),
+                                    ));
+                                });
+                        } else {
+                            text_wrap.spawn((
+                                Text::new(&section.text),
+                                TextFont {
+                                    font: font_handle.clone(),
+                                    font_size: UI_FONT_SIZE,
+                                    ..default()
+                                },
+                                TextColor(color),
+                            ));
                         }
-                    };
-                    row.spawn((
-                        Text::new(&section.text),
-                        TextFont {
-                            font: font_handle.clone(),
-                            font_size: 16.0,
-                            ..default()
-                        },
-                        TextColor(color),
-                    ));
-                }
+                    }
+                });
             });
     });
 }
 
-/// 테스트용 로그 추가 시스템 (임시)
-pub fn test_log_system(
-    mut log: ResMut<ConsoleLog>,
-    mut action_log: ResMut<ActionLog>, // ActionLog 테스트용 추가
-    keyboard: Res<ButtonInput<KeyCode>>,
-    time: Res<Time>,
-) {
-    if keyboard.just_pressed(KeyCode::KeyL) {
-        log.add_message(format!("Console Log: {:.2}", time.elapsed_secs()));
-        action_log.add_message(format!("Action Log: {:.2}", time.elapsed_secs()));
-    }
-}
-
-/// 콘솔 스크롤 시스템 (PageUp/PageDown)
+/// 통합 로그 스크롤 시스템 (PageUp/PageDown + 마우스 휠)
 pub fn console_scroll_system(
+    state: Res<State<GameState>>,
     mut container_query: Query<(&mut Node, &Children), With<ConsoleScrollContainer>>,
     node_query: Query<&ComputedNode>,
     viewport_query: Query<&ComputedNode, With<ConsoleViewport>>,
     keyboard: Res<ButtonInput<KeyCode>>,
+    mut wheel_reader: MessageReader<MouseWheel>,
 ) {
-    handle_scroll(
-        &mut container_query,
-        &node_query,
-        &viewport_query,
-        &keyboard,
-    );
-}
+    let mut scroll_delta = 0.0;
 
-/// 액션 로그 스크롤 시스템 (PageUp/PageDown) - 필요하다면 키 분리 가능, 현재는 공유
-pub fn action_log_scroll_system(
-    mut container_query: Query<(&mut Node, &Children), With<ActionLogScrollContainer>>,
-    node_query: Query<&ComputedNode>,
-    viewport_query: Query<&ComputedNode, With<ActionLogViewport>>,
-    keyboard: Res<ButtonInput<KeyCode>>,
-) {
-    // ActionLog는 별도 키(예: Home/End)를 쓸 수도 있지만, 마우스 오버가 없으므로 일단 PageUp/Down 공유
-    // 포커스 개념이 없어서 두 창이 동시에 스크롤 될 수 있음.
-    // TODO: 마우스 호버 시에만 스크롤되도록 개선 필요. 일단은 기능 구현 우선.
-    handle_scroll(
-        &mut container_query,
-        &node_query,
-        &viewport_query,
-        &keyboard,
-    );
-}
+    // BookReader에서는 PageUp/PageDown을 책 페이지 넘기기에 양보
+    if *state.get() != GameState::BookReader {
+        if keyboard.pressed(KeyCode::PageUp) {
+            scroll_delta += 18.0;
+        }
+        if keyboard.pressed(KeyCode::PageDown) {
+            scroll_delta -= 18.0;
+        }
+    }
 
-fn handle_scroll<T: Component, U: Component>(
-    container_query: &mut Query<(&mut Node, &Children), With<T>>,
-    node_query: &Query<&ComputedNode>,
-    viewport_query: &Query<&ComputedNode, With<U>>,
-    keyboard: &Res<ButtonInput<KeyCode>>,
-) {
+    for ev in wheel_reader.read() {
+        let step = match ev.unit {
+            MouseScrollUnit::Line => ev.y * 28.0,
+            MouseScrollUnit::Pixel => ev.y,
+        };
+        scroll_delta += step;
+    }
+
+    if scroll_delta == 0.0 {
+        return;
+    }
+
     let viewport_height = viewport_query
         .iter()
         .next()
         .map(|n| n.size().y)
         .unwrap_or(0.0);
 
-    let mut scroll_delta = 0.0;
-    if keyboard.pressed(KeyCode::PageUp) {
-        scroll_delta += 20.0;
-    }
-    if keyboard.pressed(KeyCode::PageDown) {
-        scroll_delta -= 20.0;
-    }
-
-    if scroll_delta != 0.0 {
-        for (mut node, children) in container_query.iter_mut() {
-            let mut content_height = 10.0;
-            for child in children.iter() {
-                if let Ok(computed) = node_query.get(child) {
-                    content_height += computed.size().y;
-                    content_height += 2.0;
-                }
+    for (mut node, children) in container_query.iter_mut() {
+        let mut content_height = 20.0;
+        for child in children.iter() {
+            if let Ok(computed) = node_query.get(child) {
+                content_height += computed.size().y + 4.0;
             }
-            let max_scroll = (content_height - viewport_height).max(0.0);
-            let current_top = match node.top {
-                Val::Px(v) => v,
-                _ => 0.0,
-            };
-            let mut new_top = current_top + scroll_delta;
-            if new_top > 0.0 {
-                new_top = 0.0;
-            } else if new_top < -max_scroll {
-                new_top = -max_scroll;
-            }
-            node.top = Val::Px(new_top);
         }
+        let max_scroll = (content_height - viewport_height).max(0.0);
+        let current_top = match node.top {
+            Val::Px(v) => v,
+            _ => 0.0,
+        };
+        let new_top = (current_top + scroll_delta).clamp(-max_scroll, 0.0);
+        node.top = Val::Px(new_top);
     }
 }
 
-/// 자동 스크롤 시스템: ConsoleLog (자동 스크롤 있음)
+/// 통합 로그 자동 스크롤 시스템
 pub fn console_auto_scroll_system(
-    mut log: ResMut<ConsoleLog>,
+    mut unified: ResMut<UnifiedLog>,
     viewport_query: Query<&ComputedNode, With<ConsoleViewport>>,
     mut container_query: Query<(&mut Node, &Children), With<ConsoleScrollContainer>>,
     node_query: Query<&ComputedNode>,
 ) {
-    process_auto_scroll(
-        &mut log.0,
-        &viewport_query,
-        &mut container_query,
-        &node_query,
-    );
-}
-
-/// 자동 스크롤 시스템: ActionLog (기본 없음, 필요 시 수동 호출 가능)
-pub fn action_log_auto_scroll_system(
-    mut log: ResMut<ActionLog>,
-    viewport_query: Query<&ComputedNode, With<ActionLogViewport>>,
-    mut container_query: Query<(&mut Node, &Children), With<ActionLogScrollContainer>>,
-    node_query: Query<&ComputedNode>,
-) {
-    process_auto_scroll(
-        &mut log.0,
-        &viewport_query,
-        &mut container_query,
-        &node_query,
-    );
-}
-
-fn process_auto_scroll<T: Component, U: Component>(
-    log_data: &mut LogData,
-    viewport_query: &Query<&ComputedNode, With<U>>,
-    container_query: &mut Query<(&mut Node, &Children), With<T>>,
-    node_query: &Query<&ComputedNode>,
-) {
-    if let Some(delay) = log_data.auto_scroll_delay {
+    if let Some(delay) = unified.data.auto_scroll_delay {
         if delay > 0 {
-            log_data.auto_scroll_delay = Some(delay - 1);
+            unified.data.auto_scroll_delay = Some(delay - 1);
             return;
         }
 
@@ -470,16 +518,15 @@ fn process_auto_scroll<T: Component, U: Component>(
             .unwrap_or(0.0);
 
         for (mut node, children) in container_query.iter_mut() {
-            let mut content_height = 10.0;
+            let mut content_height = 20.0;
             for child in children.iter() {
                 if let Ok(computed) = node_query.get(child) {
-                    content_height += computed.size().y;
-                    content_height += 2.0;
+                    content_height += computed.size().y + 4.0;
                 }
             }
             let max_scroll = (content_height - viewport_height).max(0.0);
             node.top = Val::Px(-max_scroll);
         }
-        log_data.auto_scroll_delay = None;
+        unified.data.auto_scroll_delay = None;
     }
 }

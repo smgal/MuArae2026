@@ -32,6 +32,10 @@ pub fn setup_map_system(
     let map_height = map_data.height as f32 * TILE_HEIGHT;
     commands.spawn((
         Camera2d,
+        Camera {
+            clear_color: ClearColorConfig::Custom(screen_color.palette.void_bg),
+            ..default()
+        },
         crate::components::MainCamera,
         Transform::from_translation(Vec3::new(
             map_width / 2.0,
@@ -71,10 +75,14 @@ pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
     let world_x = start_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
     let world_y = (map_data.height - start_y - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
 
+    let mut initial_inventory = crate::components::Inventory::default();
+    // 기본 책 아이템(오르츠의 일기) 제공 — [Z] 장비 전환 및 [A] 책 열람 즉시 체험 가능
+    initial_inventory.add_item(crate::components::Item::new(3, 0, 0));
+
     // 플레이어 엔티티 생성
     commands.spawn((
         Player {
-            name: "Player".to_string(),
+            name: "오르츠".to_string(),
             movement_accumulator: Vec2::ZERO,
         },
         TilePosition {
@@ -91,18 +99,18 @@ pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
         },
         Transform::from_translation(Vec3::new(world_x, world_y, 1.0)),
         crate::components::PlayerAbility {
-            strength: 10,
-            intelligence: 10,
-            dexterity: 10,
-            charisma: 10,
-            luck: 10,
+            strength: 15,
+            intelligence: 18,
+            dexterity: 14,
+            charisma: 12,
+            luck: 20,
         },
         crate::components::PlayerParameter {
             hp: 100,
-            mp: 50,
-            gold: 0,
+            mp: 40,
+            gold: 120,
         },
-        crate::components::Inventory::default(),
+        initial_inventory,
     ));
 
     eprintln!(
@@ -300,10 +308,17 @@ pub fn update_map_tiles_system(
             Without<crate::components::Npc>,
         ),
     >,
+    mut main_camera_query: Query<&mut Camera, With<crate::components::MainCamera>>,
 ) {
-    // Only run if MapData has changed
-    if !map_data.is_changed() {
+    // MapData 또는 ScreenColorMask가 변경되었을 때 갱신 (F2 색조 전환 즉시 반영)
+    if !map_data.is_changed() && !screen_color.is_changed() {
         return;
+    }
+
+    if screen_color.is_changed() {
+        for mut cam in main_camera_query.iter_mut() {
+            cam.clear_color = ClearColorConfig::Custom(screen_color.palette.void_bg);
+        }
     }
 
     let image_size = tile_sheet

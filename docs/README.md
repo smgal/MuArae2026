@@ -14,6 +14,10 @@
 
 ## 문서 구조
 
+### 핵심 설계 원칙 (필독)
+- **[00-core-pillars.md](00-core-pillars.md)**: 절대 훼손해서는 안 되는 게임의 핵심 요소 및 폰트 규칙 (`DungGeunMo.ttf` 16px 고정)
+- **[ui-spec-main-screen.md](ui-spec-main-screen.md)**: 메인 화면 UI 기획서 (시안 4-3 확정안, 와이어프레임·스크린샷·4종 표준 색감·상태 머신 명세)
+
 ### 개발 계획서
 - **[01-development-plan.md](01-development-plan.md)**: 전체 개발 계획 및 체크리스트
 - **[02-rust-bevy-project-structure.md](02-rust-bevy-project-structure.md)**: Rust + Bevy 프로젝트 구조 설계

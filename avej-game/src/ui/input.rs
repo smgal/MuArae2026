@@ -1,15 +1,38 @@
-// use crate::components::InputDirection; // Unused
+use crate::resources::ScreenColorMask;
+use crate::ui::context_dock::ContextTab;
 use bevy::prelude::*;
 
-/// 입력 버튼 액션 타입
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+/// 단일 디스패치 UI 액션 타입 (키보드 + 마우스 공통)
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub enum ButtonAction {
+    // 포커스 모드 및 주 실행
     Look,
-    Talk,
     Search,
+    Talk,
     Action,
-    Inventory,
-    System,
+    CycleFocusPrev,
+    CycleFocusNext,
+
+    // 손에 든 물건
+    CycleEquippedNext,
+    SelectEquipped(Option<usize>),
+
+    // 우측 스마트 컨텍스트 독
+    SwitchContextTab(ContextTab),
+    DialogueKeyword(String),
+    DialogueSubmit,
+    DialogueClose,
+    BookPrevPage,
+    BookNextPage,
+    BookClose,
+
+    // 전역 유틸리티 & 모달
+    ToggleInventory,
+    CycleTheme,
+    ToggleHelp,
+    InventorySelect(usize),
+    InventoryEquipSelected,
+    CloseModal,
 }
 
 /// UI 버튼 클릭으로 발생한 액션 큐
@@ -18,32 +41,64 @@ pub struct UiActionQueue {
     pub actions: Vec<ButtonAction>,
 }
 
-/// 입력 UI 버튼 컴포넌트
+/// 클릭 가능한 UI 버튼 컴포넌트
 #[derive(Component)]
 pub struct InputButton {
     pub action: ButtonAction,
+    /// 역상(강조) 주 버튼 여부 (호버/기본 배경 계산용)
+    pub is_primary: bool,
 }
 
-/// 입력 UI 시스템 (버튼 클릭 처리)
+impl InputButton {
+    pub fn standard(action: ButtonAction) -> Self {
+        Self {
+            action,
+            is_primary: false,
+        }
+    }
+
+    pub fn primary(action: ButtonAction) -> Self {
+        Self {
+            action,
+            is_primary: true,
+        }
+    }
+}
+
+/// 입력 UI 시스템 (버튼 클릭 감지 및 테마 기반 호버 피드백)
+#[allow(clippy::type_complexity)]
 pub fn input_ui_system(
     mut interaction_query: Query<
         (&Interaction, &InputButton, &mut BackgroundColor),
         (Changed<Interaction>, With<Button>),
     >,
     mut action_queue: ResMut<UiActionQueue>,
+    screen_color: Res<ScreenColorMask>,
 ) {
+    let pal = &screen_color.palette;
     for (interaction, button, mut bg_color) in &mut interaction_query {
         match *interaction {
             Interaction::Pressed => {
-                *bg_color = BackgroundColor(Color::srgb(0.3, 0.3, 0.3));
-                // 큐에 액션 추가
-                action_queue.actions.push(button.action);
+                *bg_color = BackgroundColor(if button.is_primary {
+                    pal.border_bright
+                } else {
+                    pal.panel_bg_alt
+                });
+                action_queue.actions.push(button.action.clone());
             }
             Interaction::Hovered => {
-                *bg_color = BackgroundColor(Color::srgb(0.25, 0.25, 0.25));
+                *bg_color = BackgroundColor(if button.is_primary {
+                    pal.border_bright
+                } else {
+                    pal.panel_bg_alt
+                });
             }
             Interaction::None => {
-                *bg_color = BackgroundColor(Color::srgb(0.15, 0.15, 0.15));
+                *bg_color = BackgroundColor(if button.is_primary {
+                    pal.primary
+                } else {
+                    pal.void_bg
+                });
             }
         }
     }

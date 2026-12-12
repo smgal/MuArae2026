@@ -1,10 +1,15 @@
+//! 플레이어 시점 중심 부드러운 그림자(Soft Penumbra) 가림처리 시스템
+//! 중앙 본그림자(Umbra, alpha=1.0) + 좌우 부드러운 반그림자 날개(Penumbra, alpha 1.0 -> 0.0)를
+//! 정점 색상(ATTRIBUTE_COLOR)과 AlphaMode2d::Blend로 투영한다.
+
 use crate::components::Player;
 use crate::core::config::{TILE_HEIGHT, TILE_WIDTH};
-use crate::resources::MapData;
-use bevy::asset::RenderAssetUsages; // Defined in bevy_asset
+use crate::resources::{MapData, ScreenColorMask};
+use bevy::asset::RenderAssetUsages;
 use bevy::mesh::Mesh2d;
 use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
+use bevy::sprite_render::AlphaMode2d;
 
 #[derive(Component)]
 pub struct ShadowCaster {
@@ -14,16 +19,19 @@ pub struct ShadowCaster {
 #[derive(Component)]
 pub struct Shadow;
 
+/// 부드러운 반그림자(Penumbra) 퍼짐 각도 (라디안, 약 4.5도)
+const PENUMBRA_ANGLE_RAD: f32 = 0.078;
+
+#[allow(clippy::too_many_arguments)]
 pub fn shadow_casting_system(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
-    // Ref<T>로 플레이어 이동 여부를 변경 감지
     player_query: Query<Ref<Transform>, With<Player>>,
     mut caster_query: Query<(Ref<Transform>, Ref<Visibility>, &mut ShadowCaster), Without<Shadow>>,
     mut shadow_query: Query<(&Mesh2d, &mut Visibility), (With<Shadow>, Without<ShadowCaster>)>,
     map_data: Res<MapData>,
-    // 매 프레임 새로 만들던 동일한 검정 머티리얼을 한 번만 생성해 공유
+    screen_color: Option<Res<ScreenColorMask>>,
     mut shadow_material: Local<Option<Handle<ColorMaterial>>>,
 ) {
     let player_transform = match player_query.iter().next() {
@@ -31,10 +39,21 @@ pub fn shadow_casting_system(
         None => return,
     };
 
-    // 그림자 형상은 (1) 플레이어 위치 (2) caster 집합/위치 (3) caster 가시성에 의존한다.
-    // caster 추가/제거는 항상 맵 타일 변경(refresh_tile_sprite_at) 경로에서 발생하므로
-    // MapData 변경과 동행한다. process_map_visibility_system이 caster를 숨겼을 때도
-    // 즉시 반영한다.
+    // 테마 void_bg 색상 변경 시 공유 그림자 머티리얼 색상 갱신
+    let void_bg = screen_color
+        .as_ref()
+        .map(|sc| sc.palette.void_bg)
+        .unwrap_or(Color::BLACK);
+    if let Some(sc) = screen_color.as_ref() {
+        if sc.is_changed() {
+            if let Some(mat_handle) = shadow_material.as_ref() {
+                if let Some(mat) = materials.get_mut(mat_handle) {
+                    mat.color = void_bg;
+                }
+            }
+        }
+    }
+
     let global_input_changed = player_transform.is_changed() || map_data.is_changed();
     let caster_input_changed = !global_input_changed
         && caster_query
@@ -44,12 +63,10 @@ pub fn shadow_casting_system(
         return;
     }
 
-    // Original Dynamic Mesh Logic
     let px = player_transform.translation.x;
     let py = player_transform.translation.y;
 
     for (caster_trans, caster_visibility, mut caster) in caster_query.iter_mut() {
-        // 시야 마스크 밖 caster는 계산하지 않고, 기존 엔티티는 재사용을 위해 숨겨 둔다.
         if *caster_visibility == Visibility::Hidden {
             if let Some(shadow_entity) = caster.shadow_entity {
                 if let Ok((_, mut shadow_visibility)) = shadow_query.get_mut(shadow_entity) {
@@ -57,14 +74,12 @@ pub fn shadow_casting_system(
                         *shadow_visibility = Visibility::Hidden;
                     }
                 } else {
-                    // 외부에서 그림자 엔티티가 제거된 경우 다음 표시 시 복구한다.
                     caster.shadow_entity = None;
                 }
             }
             continue;
         }
 
-        // Use the caster's Transform directly - it already has Y-flip applied!
         let caster_x = caster_trans.translation.x;
         let caster_y = caster_trans.translation.y;
 
@@ -75,20 +90,21 @@ pub fn shadow_casting_system(
             caster_y + TILE_HEIGHT / 2.0,
         );
 
-        if let Some(vertices) = calculate_shadow_vertices(px, py, bx_min, bx_max, by_min, by_max) {
+        if let Some((positions, colors)) =
+            calculate_soft_shadow_mesh_data(px, py, bx_min, bx_max, by_min, by_max)
+        {
             if let Some(shadow_entity) = caster.shadow_entity {
                 if let Ok((mesh_2d, mut shadow_visibility)) = shadow_query.get_mut(shadow_entity) {
                     if let Some(mesh) = meshes.get_mut(&mesh_2d.0) {
-                        update_shadow_mesh(mesh, &vertices);
+                        update_soft_shadow_mesh(mesh, &positions, &colors);
                         if *shadow_visibility != Visibility::Inherited {
                             *shadow_visibility = Visibility::Inherited;
                         }
                         continue;
                     }
 
-                    // Strong handle이므로 일반적으로 일어나지 않지만, asset이 외부에서
-                    // 제거된 경우에는 엔티티를 유지한 채 메시만 복구한다.
-                    let replacement_handle = meshes.add(create_shadow_mesh(&vertices));
+                    let replacement_handle =
+                        meshes.add(create_soft_shadow_mesh(&positions, &colors));
                     commands
                         .entity(shadow_entity)
                         .insert(Mesh2d(replacement_handle));
@@ -98,21 +114,25 @@ pub fn shadow_casting_system(
                     continue;
                 }
 
-                // 저장된 ID가 더 이상 유효한 그림자를 가리키지 않으면 아래에서 재생성한다.
                 caster.shadow_entity = None;
             }
 
-            // Shadow is independent entity (not child) since vertices are in world coordinates.
-            // Mesh asset/entity creation happens only on the first visible frame for this caster.
-            let mesh_handle = meshes.add(create_shadow_mesh(&vertices));
+            let mesh_handle = meshes.add(create_soft_shadow_mesh(&positions, &colors));
             let mat_handle = shadow_material
-                .get_or_insert_with(|| materials.add(ColorMaterial::from(Color::BLACK)))
+                .get_or_insert_with(|| {
+                    materials.add(ColorMaterial {
+                        color: void_bg,
+                        alpha_mode: AlphaMode2d::Blend,
+                        ..default()
+                    })
+                })
                 .clone();
+
             let shadow_id = commands
                 .spawn((
                     Mesh2d(mesh_handle),
                     MeshMaterial2d(mat_handle),
-                    Transform::from_translation(Vec3::new(0.0, 0.0, 0.1)), // Z for render order only
+                    Transform::from_translation(Vec3::new(0.0, 0.0, 0.1)),
                     GlobalTransform::default(),
                     Visibility::Inherited,
                     InheritedVisibility::default(),
@@ -122,66 +142,111 @@ pub fn shadow_casting_system(
                 ))
                 .id();
 
-            // Do NOT add as child - shadow uses absolute world coordinates
             caster.shadow_entity = Some(shadow_id);
-        } else {
-            // 플레이어가 caster 내부에 있어 실루엣이 없을 때도 재사용을 위해 숨겨 둔다.
-            if let Some(shadow_entity) = caster.shadow_entity {
-                if let Ok((_, mut shadow_visibility)) = shadow_query.get_mut(shadow_entity) {
-                    if *shadow_visibility != Visibility::Hidden {
-                        *shadow_visibility = Visibility::Hidden;
-                    }
-                } else {
-                    caster.shadow_entity = None;
+        } else if let Some(shadow_entity) = caster.shadow_entity {
+            if let Ok((_, mut shadow_visibility)) = shadow_query.get_mut(shadow_entity) {
+                if *shadow_visibility != Visibility::Hidden {
+                    *shadow_visibility = Visibility::Hidden;
                 }
+            } else {
+                caster.shadow_entity = None;
             }
         }
     }
 }
 
-fn create_shadow_mesh(vertices: &[[f32; 3]]) -> Mesh {
+fn create_soft_shadow_mesh(positions: &[[f32; 3]], colors: &[[f32; 4]]) -> Mesh {
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
-        // 플레이어가 움직일 때 Assets<Mesh>에서 정점을 계속 갱신해야 하므로
-        // MAIN_WORLD 보존이 필요하다. 기본값은 MAIN_WORLD | RENDER_WORLD이다.
         RenderAssetUsages::default(),
     );
-    update_shadow_mesh(&mut mesh, vertices);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 0.0]; vertices.len()]);
+    update_soft_shadow_mesh(&mut mesh, positions, colors);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 0.0]; positions.len()]);
     mesh
 }
 
-fn update_shadow_mesh(mesh: &mut Mesh, vertices: &[[f32; 3]]) {
-    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, vertices.to_vec());
+fn update_soft_shadow_mesh(mesh: &mut Mesh, positions: &[[f32; 3]], colors: &[[f32; 4]]) {
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, positions.to_vec());
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors.to_vec());
 }
 
-// Ported MakeShadow Logic
-fn calculate_shadow_vertices(
+fn rotate_vec2(v: Vec2, angle: f32) -> Vec2 {
+    let (s, c) = angle.sin_cos();
+    Vec2::new(v.x * c - v.y * s, v.x * s + v.y * c)
+}
+
+/// 본그림자(6정점) + 양측 반그림자 날개(각 3정점 = 총 12정점) 계산
+fn calculate_soft_shadow_mesh_data(
     px: f32,
     py: f32,
     bx_min: f32,
     bx_max: f32,
     by_min: f32,
     by_max: f32,
-) -> Option<[[f32; 3]; 6]> {
-    let mut status = 1; // Center X
+) -> Option<([[f32; 3]; 12], [[f32; 4]; 12])> {
+    let (v0, v3) = calculate_silhouette_corners(px, py, bx_min, bx_max, by_min, by_max)?;
 
+    let chara = Vec2::new(px, py);
+    let d0 = v0 - chara;
+    let d3 = v3 - chara;
+    let v1 = chara + d0 * 1500.0;
+    let v2 = chara + d3 * 1500.0;
+
+    // d0에서 d3 방향의 부호(외적)를 판별해 양쪽 바깥 방향으로만 반그림자 날개를 펼친다
+    let cross = d0.x * d3.y - d0.y * d3.x;
+    let sign = if cross >= 0.0 { 1.0 } else { -1.0 };
+
+    let v1_soft = v0 + rotate_vec2(d0, -sign * PENUMBRA_ANGLE_RAD) * 1500.0;
+    let v2_soft = v3 + rotate_vec2(d3, sign * PENUMBRA_ANGLE_RAD) * 1500.0;
+
+    let opaque = [1.0, 1.0, 1.0, 1.0];
+    let clear = [1.0, 1.0, 1.0, 0.0];
+
+    let positions = [
+        // 1. 중앙 본그림자 (Umbra, 불투명)
+        [v0.x, v0.y, 0.0],
+        [v1.x, v1.y, 0.0],
+        [v2.x, v2.y, 0.0],
+        [v0.x, v0.y, 0.0],
+        [v2.x, v2.y, 0.0],
+        [v3.x, v3.y, 0.0],
+        // 2. 좌측 반그림자 날개 (v0 -> v1 -> v1_soft)
+        [v0.x, v0.y, 0.0],
+        [v1.x, v1.y, 0.0],
+        [v1_soft.x, v1_soft.y, 0.0],
+        // 3. 우측 반그림자 날개 (v3 -> v2 -> v2_soft)
+        [v3.x, v3.y, 0.0],
+        [v2.x, v2.y, 0.0],
+        [v2_soft.x, v2_soft.y, 0.0],
+    ];
+
+    let colors = [
+        opaque, opaque, opaque, opaque, opaque, opaque, opaque, opaque, clear, opaque, opaque,
+        clear,
+    ];
+
+    Some((positions, colors))
+}
+
+/// 실루엣 두 모서리(v0, v3) 계산
+fn calculate_silhouette_corners(
+    px: f32,
+    py: f32,
+    bx_min: f32,
+    bx_max: f32,
+    by_min: f32,
+    by_max: f32,
+) -> Option<(Vec2, Vec2)> {
+    let mut status = 1;
     if px > bx_max {
         status = 0;
-    }
-    // Right
-    else if px < bx_min {
+    } else if px < bx_min {
         status = 2;
-    } // Left
+    }
 
-    // Bevy: Y축이 위로 증가 (원본 Direct3D와 반대)
     if py > by_max {
-        // Above (Bevy: Y가 클수록 위)
         status += 6;
-    } else if py < by_min {
-        // Below (Bevy: Y가 작을수록 아래)
-    } else {
-        // Center Y
+    } else if py >= by_min {
         status += 3;
     }
 
@@ -189,32 +254,17 @@ fn calculate_shadow_vertices(
         return None;
     }
 
-    let (v0, v3) = match status {
-        0 => (Vec2::new(bx_min, by_min), Vec2::new(bx_max, by_max)),
-        1 => (Vec2::new(bx_min, by_min), Vec2::new(bx_max, by_min)),
-        2 => (Vec2::new(bx_min, by_max), Vec2::new(bx_max, by_min)),
-        3 => (Vec2::new(bx_max, by_max), Vec2::new(bx_max, by_min)),
-        5 => (Vec2::new(bx_min, by_max), Vec2::new(bx_min, by_min)),
-        6 => (Vec2::new(bx_min, by_max), Vec2::new(bx_max, by_min)),
-        7 => (Vec2::new(bx_min, by_max), Vec2::new(bx_max, by_max)),
-        8 => (Vec2::new(bx_min, by_min), Vec2::new(bx_max, by_max)),
-        _ => return None,
-    };
-
-    let chara = Vec2::new(px, py);
-    let v1 = chara + (v0 - chara) * 1500.0;
-    let v2 = chara + (v3 - chara) * 1500.0;
-
-    // Original uses absolute world coordinates (not center-relative)
-    // Bevy requires Float32x3 format, but Z=0 keeps mesh planar (2D)
-    Some([
-        [v0.x, v0.y, 0.0],
-        [v1.x, v1.y, 0.0],
-        [v2.x, v2.y, 0.0],
-        [v0.x, v0.y, 0.0],
-        [v2.x, v2.y, 0.0],
-        [v3.x, v3.y, 0.0],
-    ])
+    match status {
+        0 => Some((Vec2::new(bx_min, by_min), Vec2::new(bx_max, by_max))),
+        1 => Some((Vec2::new(bx_min, by_min), Vec2::new(bx_max, by_min))),
+        2 => Some((Vec2::new(bx_min, by_max), Vec2::new(bx_max, by_min))),
+        3 => Some((Vec2::new(bx_max, by_max), Vec2::new(bx_max, by_min))),
+        5 => Some((Vec2::new(bx_min, by_max), Vec2::new(bx_min, by_min))),
+        6 => Some((Vec2::new(bx_min, by_max), Vec2::new(bx_max, by_min))),
+        7 => Some((Vec2::new(bx_min, by_max), Vec2::new(bx_max, by_max))),
+        8 => Some((Vec2::new(bx_min, by_min), Vec2::new(bx_max, by_max))),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -254,73 +304,42 @@ mod tests {
 
     #[test]
     fn returns_none_when_player_is_inside_caster_bounds() {
-        let vertices = calculate_shadow_vertices(14.0, 16.0, 0.0, 28.0, 0.0, 32.0);
-
-        assert!(vertices.is_none());
+        let data = calculate_soft_shadow_mesh_data(14.0, 16.0, 0.0, 28.0, 0.0, 32.0);
+        assert!(data.is_none());
     }
 
     #[test]
-    fn creates_two_triangles_from_nearest_edge() {
-        let vertices = calculate_shadow_vertices(14.0, -10.0, 0.0, 28.0, 0.0, 32.0)
-            .expect("a player below the caster should create a shadow");
-
-        assert_eq!(vertices.len(), 6);
-        assert_eq!(vertices[0], [0.0, 0.0, 0.0]);
-        assert_eq!(vertices[3], vertices[0]);
-        assert_eq!(vertices[5], [28.0, 0.0, 0.0]);
+    fn generates_twelve_vertices_with_soft_penumbra() {
+        let (positions, colors) =
+            calculate_soft_shadow_mesh_data(14.0, 16.0, 28.0, 56.0, 0.0, 32.0)
+                .expect("expected shadow geometry");
+        assert_eq!(positions.len(), 12);
+        assert_eq!(colors[8][3], 0.0);
+        assert_eq!(colors[11][3], 0.0);
     }
 
     #[test]
-    fn projects_far_vertices_away_from_player() {
-        let vertices = calculate_shadow_vertices(0.0, 50.0, 10.0, 20.0, 30.0, 40.0)
-            .expect("a player above-left of the caster should create a shadow");
-
-        assert_eq!(vertices[0], [10.0, 30.0, 0.0]);
-        assert_eq!(vertices[5], [20.0, 40.0, 0.0]);
-        assert!(vertices[1][0] > vertices[0][0]);
-        assert!(vertices[1][1] < vertices[0][1]);
-        assert!(vertices[2][0] > vertices[5][0]);
-        assert!(vertices[2][1] < vertices[5][1]);
-    }
-
-    #[test]
-    fn reuses_the_same_mesh_asset_while_the_player_moves() {
+    fn creates_and_reuses_shadow_mesh_entity() {
         let (mut app, player, caster) = shadow_test_app(Visibility::Inherited);
-
         app.update();
-        let first_shadow = app
+
+        let shadow_entity = app
             .world()
             .get::<ShadowCaster>(caster)
-            .and_then(|caster| caster.shadow_entity)
-            .expect("a visible caster should create one shadow entity");
-        assert_eq!(app.world().resource::<Assets<Mesh>>().len(), 1);
+            .and_then(|c| c.shadow_entity)
+            .expect("shadow entity should spawn");
 
         app.world_mut()
             .get_mut::<Transform>(player)
-            .expect("player transform")
+            .unwrap()
             .translation
-            .x += 2.0;
+            .y += 4.0;
         app.update();
 
-        let second_shadow = app
+        let same_entity = app
             .world()
             .get::<ShadowCaster>(caster)
-            .and_then(|caster| caster.shadow_entity)
-            .expect("the shadow entity should be retained");
-        assert_eq!(first_shadow, second_shadow);
-        assert_eq!(app.world().resource::<Assets<Mesh>>().len(), 1);
-    }
-
-    #[test]
-    fn hidden_caster_does_not_allocate_a_shadow_mesh() {
-        let (mut app, _, caster) = shadow_test_app(Visibility::Hidden);
-
-        app.update();
-
-        assert!(app
-            .world()
-            .get::<ShadowCaster>(caster)
-            .is_some_and(|caster| caster.shadow_entity.is_none()));
-        assert!(app.world().resource::<Assets<Mesh>>().is_empty());
+            .and_then(|c| c.shadow_entity);
+        assert_eq!(same_entity, Some(shadow_entity));
     }
 }

@@ -56,6 +56,8 @@ cargo run
 
 ## 문서
 
+- **핵심 요소 (필독·불변 원칙)**: `docs/00-core-pillars.md`
+- **메인 화면 UI 기획서 (시안 4-3)**: `docs/ui-spec-main-screen.md`
 - **개발 계획서**: `docs/01-development-plan.md`
 - **프로젝트 구조**: `docs/02-rust-bevy-project-structure.md`
 - **현재 코드 아키텍처**: `docs/current-architecture/README.md`

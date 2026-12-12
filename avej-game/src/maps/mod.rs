@@ -59,7 +59,9 @@ pub mod map03;
 /// This runs after standard startup systems to apply map-specific logic.
 pub fn setup_initial_map_exclusive(world: &mut World) {
     // Initialize empty MapData resource first
-    world.insert_resource(crate::resources::MapData::default());
+    let mut map_data = crate::resources::MapData::default();
+    map_data.map_id = 1;
+    world.insert_resource(map_data);
 
     // Create Map01 Script
     let mut script = Box::new(map01::Map01Script);
@@ -72,40 +74,371 @@ pub fn setup_initial_map_exclusive(world: &mut World) {
 
     // Log
     if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
-        action_log.add_message("System: Initial Map Script (Map01) Loaded.".to_string());
+        action_log.add_monolog_message(
+            "어두운 청색 계통의 {단색의 세계}가 펼쳐져 있다. [F1] 도움말 · [F2] 색조 전환"
+                .to_string(),
+        );
     }
 }
 
-/// System to handle map triggers (On, Action, Search, etc) by delegating to the current map script.
-/// This must be an exclusive system to allow &mut World access for the script.
+/// 통합 입력·상태·맵 트리거 디스패치 시스템 (PreUpdate, Exclusive)
+/// 키보드와 UI 버튼 클릭을 단일 경로로 소비하고 `GameState`에 따라 입력을 제어한다.
 pub fn handle_map_triggers_exclusive(world: &mut World) {
-    use crate::components::TilePosition;
-    use crate::resources::map_data::EventType;
+    use crate::components::{FocusCache, FocusType, Inventory, Player, TilePosition};
+    use crate::core::game_state::GameState;
+    use crate::resources::{
+        BookReaderState, DialogueState, EquippedItem, EventType, ItemRegistry, ScreenColorMask,
+    };
+    use crate::ui::console::ConsoleLog;
+    use crate::ui::context_dock::{ContextDockState, ContextTab};
+    use crate::ui::input::{ButtonAction, UiActionQueue};
+    use crate::ui::inventory::InventoryModalState;
 
-    // 1. Collect triggers
-    let mut triggers = Vec::new();
+    let current_state = *world.resource::<State<GameState>>().get();
 
-    // --- On Trigger ---
-    let mut player_pos = None;
-    if let Some(query) = world
-        .query_filtered::<&TilePosition, With<crate::components::Player>>()
-        .iter(world)
-        .next()
-    {
-        player_pos = Some((query.x, query.y));
+    // 1. UI 버튼 클릭 큐 소비
+    let ui_actions: Vec<ButtonAction> = world
+        .resource_mut::<UiActionQueue>()
+        .actions
+        .drain(..)
+        .collect();
+
+    // 2. 전역 유틸리티 키 읽기 ([F2] 색조 전환은 모든 상태에서 허용)
+    let (
+        key_f2,
+        key_f1,
+        key_i,
+        key_esc,
+        key_q,
+        key_s,
+        key_w,
+        key_a,
+        key_enter,
+        key_space,
+        key_z,
+        key_shift,
+        key_pgup,
+        key_pgdn,
+        key_left,
+        key_right,
+    ) = {
+        let kb = world.resource::<ButtonInput<KeyCode>>();
+        (
+            kb.just_pressed(KeyCode::F2),
+            kb.just_pressed(KeyCode::F1),
+            kb.just_pressed(KeyCode::KeyI),
+            kb.just_pressed(KeyCode::Escape),
+            kb.just_pressed(KeyCode::KeyQ) || kb.just_pressed(KeyCode::KeyR),
+            kb.just_pressed(KeyCode::KeyS),
+            kb.just_pressed(KeyCode::KeyW),
+            kb.just_pressed(KeyCode::KeyA),
+            kb.just_pressed(KeyCode::Enter),
+            kb.just_pressed(KeyCode::Space),
+            kb.just_pressed(KeyCode::KeyZ),
+            kb.pressed(KeyCode::ShiftLeft) || kb.pressed(KeyCode::ShiftRight),
+            kb.just_pressed(KeyCode::PageUp),
+            kb.just_pressed(KeyCode::PageDown),
+            kb.just_pressed(KeyCode::ArrowLeft),
+            kb.just_pressed(KeyCode::ArrowRight),
+        )
+    };
+
+    // UI 액션 분류
+    let mut act_theme = key_f2;
+    let mut act_toggle_inv = false;
+    let mut act_toggle_help = false;
+    let mut act_close_modal = false;
+    let mut act_look = false;
+    let mut act_search = false;
+    let mut act_talk = false;
+    let mut act_primary = false;
+    let mut act_cycle_focus: isize = 0;
+    let mut act_cycle_equip: isize = 0;
+    let mut act_dialogue_submit = false;
+    let mut act_dialogue_close = false;
+    let mut act_book_prev = false;
+    let mut act_book_next = false;
+    let mut act_book_close = false;
+
+    for action in ui_actions {
+        match action {
+            ButtonAction::CycleTheme => act_theme = true,
+            ButtonAction::ToggleInventory => act_toggle_inv = true,
+            ButtonAction::ToggleHelp => act_toggle_help = true,
+            ButtonAction::CloseModal => act_close_modal = true,
+            ButtonAction::Look => act_look = true,
+            ButtonAction::Search => act_search = true,
+            ButtonAction::Talk => act_talk = true,
+            ButtonAction::Action => act_primary = true,
+            ButtonAction::CycleFocusPrev => act_cycle_focus = -1,
+            ButtonAction::CycleFocusNext => act_cycle_focus = 1,
+            ButtonAction::CycleEquippedNext => act_cycle_equip = 1,
+            ButtonAction::SelectEquipped(opt_idx) => {
+                world.resource_mut::<EquippedItem>().index = opt_idx;
+                world.resource_mut::<ContextDockState>().dirty = true;
+            }
+            ButtonAction::SwitchContextTab(tab) => {
+                let mut dock = world.resource_mut::<ContextDockState>();
+                dock.active_tab = tab;
+                dock.dirty = true;
+            }
+            ButtonAction::DialogueKeyword(kw) => {
+                if current_state == GameState::Dialogue {
+                    world.resource_mut::<DialogueState>().pending_submit = Some(kw);
+                } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    console.add_event_message(format!(
+                        "키워드 {{{}}} — NPC와 대화([W] -> [A]) 중에 질문할 수 있다.",
+                        kw
+                    ));
+                }
+            }
+            ButtonAction::DialogueSubmit => act_dialogue_submit = true,
+            ButtonAction::DialogueClose => act_dialogue_close = true,
+            ButtonAction::BookPrevPage => act_book_prev = true,
+            ButtonAction::BookNextPage => act_book_next = true,
+            ButtonAction::BookClose => act_book_close = true,
+            ButtonAction::InventorySelect(idx) => {
+                let mut ms = world.resource_mut::<InventoryModalState>();
+                ms.selected_index = idx;
+                ms.dirty = true;
+            }
+            ButtonAction::InventoryEquipSelected => {
+                let sel = world.resource::<InventoryModalState>().selected_index;
+                let has_item = world
+                    .query_filtered::<&Inventory, With<Player>>()
+                    .iter(world)
+                    .next()
+                    .is_some_and(|inv| sel < inv.items.len());
+                if has_item {
+                    world.resource_mut::<EquippedItem>().index = Some(sel);
+                    world.resource_mut::<ContextDockState>().dirty = true;
+                }
+                world
+                    .resource_mut::<NextState<GameState>>()
+                    .set(GameState::Exploring);
+            }
+        }
     }
 
+    // [F2] 표준 4종 단색 CRT 색감 순환 (전역 허용)
+    if act_theme {
+        let next_label = {
+            let mut sc = world.resource_mut::<ScreenColorMask>();
+            let next_theme = sc.theme.next();
+            sc.set_theme(next_theme);
+            next_theme.label()
+        };
+        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+            console.add_event_message(format!("> 모니터 색조 전환: {}", next_label));
+        }
+    }
+
+    // 모달 닫기 버튼
+    if act_close_modal
+        && matches!(
+            current_state,
+            GameState::InventoryModal | GameState::HelpModal
+        )
+    {
+        world
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Exploring);
+        return;
+    }
+
+    // 모달 토글 ([I] 가방 / [F1] 도움말) — Exploring에서 열기, 해당 모달에서 닫기
+    if act_toggle_inv || (current_state == GameState::Exploring && key_i) {
+        if current_state == GameState::InventoryModal {
+            world
+                .resource_mut::<NextState<GameState>>()
+                .set(GameState::Exploring);
+            return;
+        } else if current_state == GameState::Exploring {
+            world.resource_mut::<InventoryModalState>().dirty = true;
+            world
+                .resource_mut::<NextState<GameState>>()
+                .set(GameState::InventoryModal);
+            return;
+        }
+    }
+    if act_toggle_help || (current_state == GameState::Exploring && key_f1) {
+        if current_state == GameState::HelpModal {
+            world
+                .resource_mut::<NextState<GameState>>()
+                .set(GameState::Exploring);
+            return;
+        } else if current_state == GameState::Exploring {
+            world
+                .resource_mut::<NextState<GameState>>()
+                .set(GameState::HelpModal);
+            return;
+        }
+    }
+
+    // 모달이 열려 있으면 월드/대화/책 로직 중단
+    if matches!(
+        current_state,
+        GameState::InventoryModal | GameState::HelpModal
+    ) {
+        return;
+    }
+
+    // ==================== DIALOGUE 상태 처리 ====================
+    if current_state == GameState::Dialogue {
+        if key_esc || act_dialogue_close {
+            world.resource_mut::<DialogueState>().close();
+            world
+                .resource_mut::<NextState<GameState>>()
+                .set(GameState::Exploring);
+            if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                console.add_event_message("> 대화를 마쳤다.".to_string());
+            }
+            return;
+        }
+
+        if act_dialogue_submit || act_primary {
+            let mut dlg = world.resource_mut::<DialogueState>();
+            let text = dlg.input_text.trim().to_string();
+            if !text.is_empty() {
+                dlg.pending_submit = Some(text);
+                dlg.input_text.clear();
+            }
+        }
+
+        let submitted = world.resource_mut::<DialogueState>().pending_submit.take();
+        if let Some(question) = submitted {
+            if question == "작별" || question.eq_ignore_ascii_case("bye") {
+                world.resource_mut::<DialogueState>().close();
+                world
+                    .resource_mut::<NextState<GameState>>()
+                    .set(GameState::Exploring);
+                if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    console.add_event_message("> 대화를 마쳤다.".to_string());
+                }
+                return;
+            }
+
+            let (npc_id, npc_name) = {
+                let dlg = world.resource::<DialogueState>();
+                (dlg.npc_id, dlg.npc_name.clone())
+            };
+            if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                console.add_event_message(format!("> 질문: {}", question));
+            }
+            if let Some(nid) = npc_id {
+                let response =
+                    world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
+                        script_res.0.on_talk(world, nid as i32, &question)
+                    });
+                if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    match response {
+                        Some(reply) => console.add_message(format!("{}: \"{}\"", npc_name, reply)),
+                        None => console.add_message(format!(
+                            "{}: \"'{}'에 대해서는 잘 모르겠군.\"",
+                            npc_name, question
+                        )),
+                    }
+                }
+            }
+        }
+        return;
+    }
+
+    // ==================== BOOK READER 상태 처리 ====================
+    if current_state == GameState::BookReader {
+        if key_esc || act_book_close {
+            world
+                .resource_mut::<NextState<GameState>>()
+                .set(GameState::Exploring);
+            if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                console.add_event_message("> 책을 다시 덮었다.".to_string());
+            }
+            return;
+        }
+        if key_pgup || key_left || act_book_prev {
+            world.resource_mut::<BookReaderState>().prev_page();
+            world.resource_mut::<ContextDockState>().dirty = true;
+            return;
+        }
+        if key_pgdn || key_right || key_space || key_enter || act_book_next || act_primary {
+            let advanced = world.resource_mut::<BookReaderState>().next_page();
+            if advanced {
+                world.resource_mut::<ContextDockState>().dirty = true;
+            } else {
+                world
+                    .resource_mut::<NextState<GameState>>()
+                    .set(GameState::Exploring);
+                if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    console.add_event_message("> 마지막 페이지를 읽고 책을 덮었다.".to_string());
+                }
+            }
+            return;
+        }
+        return;
+    }
+
+    // ==================== EXPLORING 상태 처리 ====================
+    // Esc: 수동 포커스 해제
+    if key_esc {
+        world.resource_mut::<FocusCache>().clear_manual();
+    }
+
+    // [Z] / [Shift+Z]: 손에 든 물건 순환
+    if key_z {
+        act_cycle_equip = if key_shift { -1 } else { 1 };
+    }
+    if act_cycle_equip != 0 {
+        let inv_len = world
+            .query_filtered::<&Inventory, With<Player>>()
+            .iter(world)
+            .next()
+            .map(|inv| inv.items.len())
+            .unwrap_or(0);
+        let mut eq = world.resource_mut::<EquippedItem>();
+        if act_cycle_equip > 0 {
+            eq.cycle_next(inv_len);
+        } else {
+            eq.cycle_prev(inv_len);
+        }
+        world.resource_mut::<FocusCache>().clear_manual();
+        world.resource_mut::<ContextDockState>().dirty = true;
+    }
+
+    // [Q] 보기 / [S] 찾기 / [W] 대화 수동 포커스 탐색 및 순환
+    if key_q || act_look {
+        world
+            .resource_mut::<FocusCache>()
+            .request_mode(FocusType::Look);
+    } else if key_s || act_search {
+        world
+            .resource_mut::<FocusCache>()
+            .request_mode(FocusType::Search);
+    } else if key_w || act_talk {
+        world
+            .resource_mut::<FocusCache>()
+            .request_mode(FocusType::Talk);
+    } else if act_cycle_focus != 0 {
+        world
+            .resource_mut::<FocusCache>()
+            .cycle_delta(act_cycle_focus);
+    }
+
+    // --- On Trigger (타일 진입) ---
+    let mut triggers = Vec::new();
+    let player_pos = world
+        .query_filtered::<&TilePosition, With<Player>>()
+        .iter(world)
+        .next()
+        .map(|p| (p.x, p.y));
+
     if let Some((px, py)) = player_pos {
-        // 직전 평가 위치를 리소스에서 읽는다 (없으면 기본값 삽입). Option은 Copy라 값만 꺼내고 빌림은 즉시 해제.
         let last_pos = world
             .get_resource_or_insert_with(LastTriggerTile::default)
             .0;
-        let pos_changed = last_pos != Some((px, py));
-
-        if pos_changed {
+        if last_pos != Some((px, py)) {
             if let Some(map_data) = world.get_resource::<crate::resources::MapData>() {
                 for event in &map_data.events {
-                    if event.pos.0 == px && event.pos.1 == py && event.event_type == EventType::On {
+                    if event.pos == (px, py) && event.event_type == EventType::On {
                         triggers.push((EventType::On, event.id));
                     }
                 }
@@ -114,109 +447,105 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         }
     }
 
-    // --- Input Triggers (Action, Search, Read, Open) ---
-    let (ui_look, ui_talk, ui_search, ui_action, ui_inventory, ui_system) = {
-        let mut queue = world.resource_mut::<crate::ui::input::UiActionQueue>();
-        let mut l = false;
-        let mut t = false;
-        let mut s = false;
-        let mut a = false;
-        let mut inv = false;
-        let mut sys = false;
-        for action in queue.actions.drain(..) {
-            // Debug: println!("[UI] Action Queue: {:?}", action);
-            match action {
-                crate::ui::input::ButtonAction::Look => l = true,
-                crate::ui::input::ButtonAction::Talk => t = true,
-                crate::ui::input::ButtonAction::Search => s = true,
-                crate::ui::input::ButtonAction::Action => a = true,
-                crate::ui::input::ButtonAction::Inventory => inv = true,
-                crate::ui::input::ButtonAction::System => sys = true,
-            }
-        }
-        (l, t, s, a, inv, sys)
-    };
+    // --- 주 실행 액션 ([A] / Enter / Space / UI 주 버튼) ---
+    let universal_action = key_a || key_enter || key_space || act_primary;
+    let mut talk_start: Option<(u32, String)> = None;
+    let mut auto_toggle_door = false;
+    let mut focus_pos = None;
 
-    if ui_inventory {
-        if let Some(mut console) = world.get_resource_mut::<crate::ui::ConsoleLog>() {
-            console.add_event_message("System: Inventory toggled (UI)".to_string());
-        }
-    }
-    if ui_system {
-        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
-            action_log.add_help_message("System: Settings menu (UI)".to_string());
-        }
-    }
+    if universal_action {
+        let (ftype, eid, npc_id, tname, ltarget) = {
+            let fc = world.resource::<FocusCache>();
+            (
+                fc.focus_type,
+                fc.event_id,
+                fc.npc_id,
+                fc.target_name.clone(),
+                fc.last_target,
+            )
+        };
+        focus_pos = ltarget;
 
-    let mut talk_trigger = None;
-    let (trigger_type, auto_toggle_door, focus_pos) = {
-        let keyboard = world.resource::<ButtonInput<KeyCode>>();
-        let focus_cache = world.resource::<crate::components::FocusCache>();
-        let mut tt = None;
-        let mut auto_door = false;
-
-        // Universal Action Trigger (A Key, UI Action Button, Enter, Space)
-        let universal_action = keyboard.just_pressed(KeyCode::KeyA)
-            || keyboard.just_pressed(KeyCode::Enter)
-            || keyboard.just_pressed(KeyCode::Space)
-            || ui_action;
-
-        if focus_cache.focus_type != crate::components::FocusType::None {
-            if universal_action {
-                // 'A' key / Action button triggers WHATEVER is in focus
-                match focus_cache.focus_type {
-                    crate::components::FocusType::Action => tt = Some(EventType::Action),
-                    crate::components::FocusType::Search => tt = Some(EventType::Search),
-                    crate::components::FocusType::Look => tt = Some(EventType::Read),
-                    crate::components::FocusType::Open => {
-                        if focus_cache.event_id.is_some() {
-                            tt = Some(EventType::Open);
-                        } else {
-                            auto_door = true;
-                        }
-                    }
-                    crate::components::FocusType::Talk => {
-                        if let Some(npc_id) = focus_cache.npc_id {
-                            talk_trigger = Some((npc_id as i32, "hello".to_string()));
-                        }
-                    }
-                    _ => {}
-                }
-            } else {
-                // Specialized Buttons
-                if ui_talk || keyboard.just_pressed(KeyCode::KeyW) {
-                    if focus_cache.focus_type == crate::components::FocusType::Talk {
-                        if let Some(npc_id) = focus_cache.npc_id {
-                            talk_trigger = Some((npc_id as i32, "hello".to_string()));
-                        }
-                    }
-                } else if ui_search || keyboard.just_pressed(KeyCode::KeyS) {
-                    if focus_cache.focus_type == crate::components::FocusType::Search {
-                        tt = Some(EventType::Search);
-                    }
-                } else if ui_look || keyboard.just_pressed(KeyCode::KeyR) {
-                    if focus_cache.focus_type == crate::components::FocusType::Look {
-                        tt = Some(EventType::Read);
-                    }
+        match ftype {
+            FocusType::Action => {
+                if let Some(id) = eid {
+                    triggers.push((EventType::Action, id));
                 }
             }
-        }
-        (tt, auto_door, focus_cache.last_target)
-    };
-
-    if let Some(tt) = trigger_type {
-        if let Some(eid) = world.resource::<crate::components::FocusCache>().event_id {
-            triggers.push((tt, eid));
+            FocusType::Search => {
+                if let Some(id) = eid {
+                    triggers.push((EventType::Search, id));
+                } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    console.add_event_message(format!(
+                        "> {}을(를) 찾아보았지만 특별히 눈에 띄는 것이 없다.",
+                        tname
+                    ));
+                }
+            }
+            FocusType::Look => {
+                if let Some(id) = eid {
+                    triggers.push((EventType::Read, id));
+                } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    console.add_event_message(format!(
+                        "> {}을(를) 좀 더 자세히 살펴보았다. 평범해 보인다.",
+                        tname
+                    ));
+                }
+            }
+            FocusType::Open => {
+                if let Some(id) = eid {
+                    triggers.push((EventType::Open, id));
+                } else {
+                    auto_toggle_door = true;
+                }
+            }
+            FocusType::Talk => {
+                if let Some(nid) = npc_id {
+                    talk_start = Some((nid, tname));
+                }
+            }
+            FocusType::None => {
+                // 포커스 없을 때: 손에 든 물건 사용 (책이면 BookReader 진입!)
+                let equipped_item_id = {
+                    let eq_idx = world.resource::<EquippedItem>().index;
+                    eq_idx.and_then(|idx| {
+                        world
+                            .query_filtered::<&Inventory, With<Player>>()
+                            .iter(world)
+                            .next()
+                            .and_then(|inv| inv.items.get(idx).map(|i| i.item_id))
+                    })
+                };
+                if let Some(item_id) = equipped_item_id {
+                    let is_book = world.resource::<ItemRegistry>().is_book(item_id);
+                    let item_name = world.resource::<ItemRegistry>().get_name(item_id);
+                    if is_book {
+                        world.resource_mut::<BookReaderState>().current_page = 0;
+                        world
+                            .resource_mut::<NextState<GameState>>()
+                            .set(GameState::BookReader);
+                        world.resource_mut::<ContextDockState>().active_tab = ContextTab::Book;
+                        world.resource_mut::<ContextDockState>().dirty = true;
+                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                            console.add_event_message(format!("> {{{}}}을(를) 펼쳤다.", item_name));
+                        }
+                    } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                        console.add_event_message(format!(
+                            "> 손에 든 {}을(를) 사용할 대상이 주변에 없다.",
+                            item_name
+                        ));
+                    }
+                }
+            }
         }
     }
 
-    // Handle automatic door toggle
+    // 자동 문 토글
     if auto_toggle_door {
         if let Some((door_x, door_y)) = focus_pos {
             let current_tile = world
                 .get_resource::<crate::resources::MapData>()
                 .and_then(|md| md.get_tile(door_x, door_y));
-
             if let Some(tile_id) = current_tile {
                 crate::resources::MapData::set_tile_and_update_sprite(
                     world,
@@ -231,34 +560,43 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     // --- Time Triggers ---
     if let Some(time) = world.get_resource::<Time>() {
         let delta_secs = time.delta_secs();
-
         if let Some(mut time_events) =
             world.get_resource_mut::<crate::resources::time_events::TimeEvents>()
         {
             time_events.update(delta_secs);
-
-            let processed = time_events.check();
-            for eid in processed {
+            for eid in time_events.check() {
                 triggers.push((EventType::Time, eid));
             }
         }
     }
 
-    // 2. Execute triggers
-    if !triggers.is_empty() || talk_trigger.is_some() {
-        world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
-            let script = &mut script_res.0;
+    // --- 대화 시작 처리 (GameState::Dialogue 진입 + 인사말 전송) ---
+    if let Some((npc_id, npc_name)) = talk_start {
+        world
+            .resource_mut::<DialogueState>()
+            .open(npc_id, npc_name.clone());
+        world
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Dialogue);
+        world.resource_mut::<ContextDockState>().active_tab = ContextTab::Dialogue;
+        world.resource_mut::<ContextDockState>().dirty = true;
 
-            for (etype, eid) in triggers {
-                script.on_event(world, etype, eid);
+        let greeting = world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
+            script_res.0.on_talk(world, npc_id as i32, "hello")
+        });
+        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+            match greeting {
+                Some(reply) => console.add_message(format!("{}: \"{}\"", npc_name, reply)),
+                None => console.add_message(format!("{}: \"무슨 일인가?\"", npc_name)),
             }
+        }
+    }
 
-            if let Some((npc_id, text)) = talk_trigger {
-                if let Some(response) = script.on_talk(world, npc_id as i32, &text) {
-                    if let Some(mut console) = world.get_resource_mut::<crate::ui::ConsoleLog>() {
-                        console.add_message(format!("NPC: {}", response));
-                    }
-                }
+    // --- 맵 이벤트 스크립트 실행 ---
+    if !triggers.is_empty() {
+        world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
+            for (etype, eid) in triggers {
+                script_res.0.on_event(world, etype, eid);
             }
         });
     }

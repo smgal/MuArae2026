@@ -3,13 +3,17 @@
 //! They should not depend on other modules.
 
 /// The title of the game window
-pub const WINDOW_TITLE: &str = "AVEJ Game";
+pub const WINDOW_TITLE: &str = "AVEJ // MuArae";
 
-/// Initial window width
-pub const WINDOW_WIDTH: u32 = 800;
+/// Initial window width (Concept 4-3 standard 16:9 layout; responsive down to 800x600)
+pub const WINDOW_WIDTH: u32 = 1280;
 
 /// Initial window height
-pub const WINDOW_HEIGHT: u32 = 600;
+pub const WINDOW_HEIGHT: u32 = 720;
+
+/// Minimum window dimensions
+pub const WINDOW_MIN_WIDTH: f32 = 800.0;
+pub const WINDOW_MIN_HEIGHT: f32 = 600.0;
 
 /// Tile Width (pixels) - Original BLOCK_W_SIZE
 pub const TILE_WIDTH: f32 = 28.0;
@@ -30,15 +34,9 @@ pub const FIXED_TIMESTEP: f32 = 1.0 / TARGET_FPS;
 pub const PLAYER_MOVE_SPEED: f32 = 120.0;
 
 /// 초기 기본 테마 설정 (시스템 전역)
-/// "green", "vermilion", "white" 중 하나를 설정하세요.
-pub const DEFAULT_THEME: &str = "green";
+/// "cyan", "green", "vermilion", "white" 중 하나를 설정하세요.
+pub const DEFAULT_THEME: &str = "cyan";
 
-use bevy::prelude::Color;
-
-/// UI 기본 배경색
-pub const UI_BG_COLOR: Color = Color::srgb(0.1, 0.1, 0.1);
-
-/// UI 경계선(창 분할선) 색상
-/// 개발 중에는 구분하기 위해 회색(0.5, 0.5, 0.5)을 사용하지만,
-/// 최종 배포 시에는 검은색(0.0, 0.0, 0.0) 또는 배경색과 동일하게 설정할 수 있음.
-pub const UI_BORDER_COLOR: Color = Color::srgb(0.1, 0.1, 0.1);
+/// 공식 UI 폰트 경로 및 고정 크기 (docs/00-core-pillars.md 불변 규칙)
+pub const UI_FONT_PATH: &str = "fonts/DungGeunMo.ttf";
+pub const UI_FONT_SIZE: f32 = 16.0;

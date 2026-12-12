@@ -30,7 +30,10 @@ pub fn load_object_sheet(mut commands: Commands, mut images: ResMut<Assets<Image
     eprintln!("[ObjectSheet] BMP 파일 읽기 시도: {}", OBJECT_BMP);
     // WASM 웹 빌드 지원을 위해 파일을 바이너리로 실행 파일에 내장합니다.
     let bytes = include_bytes!("../../assets/sprites/tiles/object.bmp").to_vec();
-    eprintln!("[ObjectSheet] 파일 로드 성공 (내장 에셋): {} 바이트", bytes.len());
+    eprintln!(
+        "[ObjectSheet] 파일 로드 성공 (내장 에셋): {} 바이트",
+        bytes.len()
+    );
 
     // BMP 디코딩 (컬러 키 $0000FF 사용)
     // 원본: LoadD3DBitmapEx(g_d3Device, './object.bmp', $0000FF)

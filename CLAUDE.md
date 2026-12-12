@@ -41,6 +41,15 @@ trunk serve                                          # local web dev
 
 Pushing to `main` triggers `.github/workflows/deploy-web.yml`, which trunk-builds and deploys `avej-game/dist` to the `gh-pages` branch. CI sets `RUSTFLAGS="-C codegen-units=1"` and `CARGO_INCREMENTAL=0` to avoid OOM.
 
+## Core Pillars (절대 훼손 금지)
+
+모든 UI·렌더링·입력 변경은 [`docs/00-core-pillars.md`](docs/00-core-pillars.md)의 핵심 요소를 반드시 지켜야 한다:
+- **단색 레트로 CRT 미학** (1비트 타일 정수 스케일, 단색 CRT 팔레트, 최소 강조색)
+- **부드러운 그림자 가림처리 기반 시야 체크** (창문 투과, NPC 3-ray 시선 감쇠, 맵 시야 몰입감 우선)
+- **최소한의 액션 버튼**으로 보기/찾기/대화/액션/장비 사용 수행
+- **통합 서사·키워드 대화·책 열람** 및 **손에 든 물건 중심 상태 표시**
+- **공식 폰트 고정**: `avej-game/assets/fonts/DungGeunMo.ttf`, **`font_size: 16.0` 고정**
+
 ## Architecture
 
 **Single plugin entry.** `main.rs` only sets up `DefaultPlugins` (window, nearest-filter images, `AssetMetaCheck::Never`) and adds `GamePlugin`. **All resources and systems are registered in [`src/core/mod.rs`](avej-game/src/core/mod.rs) `GamePlugin::build`** — this is the map of the whole game; read it first to find where a system runs.

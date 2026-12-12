@@ -1,22 +1,24 @@
 use crate::components::{FocusHighlight, FocusTarget, FocusType};
-use crate::core::config::{TILE_HEIGHT, TILE_WIDTH};
-use crate::resources::MapData;
+use crate::core::config::{TILE_HEIGHT, TILE_WIDTH, UI_FONT_PATH, UI_FONT_SIZE};
+use crate::resources::{MapData, ScreenColorMask};
 use bevy::prelude::*;
 
 /// 포커스 하이라이트 렌더링 시스템
+/// - 타일 네 모서리에 7px L자 코너 브래킷
+/// - 은은한 반투명 하이라이트 채움
+/// - 포커스 타일 바로 위 월드 공간 16px DungGeunMo 라벨 태그
 pub fn focus_highlight_system(
     mut commands: Commands,
     focus_query: Query<&FocusTarget>,
     highlight_query: Query<Entity, With<FocusHighlight>>,
     map_data: Res<MapData>,
-    screen_color: Res<crate::resources::screen_color::ScreenColorMask>,
+    screen_color: Res<ScreenColorMask>,
+    asset_server: Res<AssetServer>,
 ) {
-    // 기존 하이라이트 제거
     for entity in highlight_query.iter() {
         commands.entity(entity).despawn();
     }
 
-    // 새 하이라이트 생성
     let Ok(focus) = focus_query.single() else {
         return;
     };
@@ -25,66 +27,104 @@ pub fn focus_highlight_system(
         return;
     }
 
-    // 색상 결정 (시스템 테마 팔레트 사용)
     let palette = &screen_color.palette;
-    let color = match focus.focus_type {
-        FocusType::Look | FocusType::Action | FocusType::Open => palette.focus_look,
+    let bracket_color = match focus.focus_type {
+        FocusType::Look | FocusType::Action | FocusType::Open => palette.focus_accent,
         FocusType::Search => palette.focus_search,
         FocusType::Talk => palette.focus_talk,
         FocusType::None => return,
-        // Enemy 타입이 추가된다면: FocusType::Enemy => palette.focus_enemy,
     };
 
-    // 타일 월드 좌표 계산 (타일 중심, Y축 반전)
-    // 타일 좌표는 Y가 증가하면 아래로, 월드 좌표는 Y가 증가하면 위로
     let world_x = focus.tile_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
-    let world_y = (map_data.height - focus.tile_y - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0; // Y-flip for rendering
+    let world_y = (map_data.height - focus.tile_y - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
 
-    // 사각형 테두리 메쉬 생성 (4개의 선)
-    create_outline_highlight(
-        &mut commands,
-        world_x,
-        world_y,
-        TILE_WIDTH,
-        TILE_HEIGHT,
-        color,
-    );
-}
+    // 1. 반투명 내부 채움
+    let fill_color = bracket_color.with_alpha(0.18);
+    commands.spawn((
+        Sprite {
+            color: fill_color,
+            custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
+            ..default()
+        },
+        Transform::from_translation(Vec3::new(world_x, world_y, 1.05)),
+        FocusHighlight,
+    ));
 
-/// 테두리 하이라이트 생성
-fn create_outline_highlight(
-    commands: &mut Commands,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    color: Color,
-) {
-    let line_width = 2.0;
-    let half_w = width / 2.0;
-    let half_h = height / 2.0;
-    let inset = line_width / 2.0;
+    // 2. 4개 코너 L자 브래킷 (각 모서리 7px × 2px)
+    let thick = 2.0;
+    let arm = 7.0;
+    let hw = TILE_WIDTH / 2.0 + 1.0;
+    let hh = TILE_HEIGHT / 2.0 + 1.0;
 
-    // 4개의 선으로 테두리 구성 (타일 안쪽으로 들여서 그림)
-    let lines = [
-        // Top
-        (x, y + half_h - inset, width, line_width),
-        // Bottom
-        (x, y - half_h + inset, width, line_width),
-        // Left
-        (x - half_w + inset, y, line_width, height),
-        // Right
-        (x + half_w - inset, y, line_width, height),
+    let segments = [
+        // Top-Left
+        (world_x - hw + arm / 2.0, world_y + hh, arm, thick),
+        (world_x - hw, world_y + hh - arm / 2.0, thick, arm),
+        // Top-Right
+        (world_x + hw - arm / 2.0, world_y + hh, arm, thick),
+        (world_x + hw, world_y + hh - arm / 2.0, thick, arm),
+        // Bottom-Left
+        (world_x - hw + arm / 2.0, world_y - hh, arm, thick),
+        (world_x - hw, world_y - hh + arm / 2.0, thick, arm),
+        // Bottom-Right
+        (world_x + hw - arm / 2.0, world_y - hh, arm, thick),
+        (world_x + hw, world_y - hh + arm / 2.0, thick, arm),
     ];
 
-    for (lx, ly, lw, lh) in lines {
+    for (lx, ly, lw, lh) in segments {
         commands.spawn((
             Sprite {
-                color,
+                color: bracket_color,
                 custom_size: Some(Vec2::new(lw, lh)),
                 ..default()
             },
-            Transform::from_translation(Vec3::new(lx, ly, 1.0)), // Top layer
+            Transform::from_translation(Vec3::new(lx, ly, 1.1)),
+            FocusHighlight,
+        ));
+    }
+
+    // 3. 월드 공간 16px DungGeunMo 포커스 태그
+    if !focus.label.is_empty() {
+        let font_handle = asset_server.load(UI_FONT_PATH);
+        let char_units: f32 = focus
+            .label
+            .chars()
+            .map(|c| if c.is_ascii() { 8.0 } else { 16.0 })
+            .sum();
+        let box_w = char_units + 14.0;
+        let box_h = 22.0;
+        let tag_y = world_y + hh + box_h / 2.0 + 4.0;
+
+        // 태그 테두리
+        commands.spawn((
+            Sprite {
+                color: bracket_color,
+                custom_size: Some(Vec2::new(box_w + 2.0, box_h + 2.0)),
+                ..default()
+            },
+            Transform::from_translation(Vec3::new(world_x, tag_y, 1.15)),
+            FocusHighlight,
+        ));
+        // 태그 배경
+        commands.spawn((
+            Sprite {
+                color: palette.void_bg.with_alpha(0.94),
+                custom_size: Some(Vec2::new(box_w, box_h)),
+                ..default()
+            },
+            Transform::from_translation(Vec3::new(world_x, tag_y, 1.16)),
+            FocusHighlight,
+        ));
+        // 태그 텍스트 (16px 고정)
+        commands.spawn((
+            Text2d::new(focus.label.clone()),
+            TextFont {
+                font: font_handle,
+                font_size: UI_FONT_SIZE,
+                ..default()
+            },
+            TextColor(bracket_color),
+            Transform::from_translation(Vec3::new(world_x, tag_y, 1.18)),
             FocusHighlight,
         ));
     }

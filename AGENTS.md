@@ -1,9 +1,18 @@
-# Project Instructions
+# Project Instructions — MuArae2026 (AVEJ)
 
-Add project-specific instructions and context here.
+## 불변 핵심 요소 (Core Pillars — 절대 훼손 금지)
 
-## Guidelines
+모든 UI, 렌더링, 입력, 게임플레이 작업 시 아래 핵심 요소를 반드시 준수해야 한다. 상세 기준과 체크리스트는 [`docs/00-core-pillars.md`](docs/00-core-pillars.md)를 참조한다.
 
-- Describe your project structure
-- Note any coding conventions
-- List important files and their purposes
+1. **단색(Monochrome) 레트로 CRT 미학**: 1비트 픽셀 타일(`tiles1bit.bmp`, 2× 정수 배율 28×32, nearest 샘플링)과 표준 4종 단색 CRT 팔레트(`Cyan` / `Green` / `Vermilion` / `White`)를 유지한다. 강조색은 포커스·`{키워드}`·로그 구분에만 최소한으로 사용한다.
+2. **부드러운 그림자 가림처리 기반 시야 체크**: 플레이어 시점 중심의 부드러운 동적 그림자 가림처리, 창문/가구 투과 규칙, NPC 3-ray 시선 감쇠를 보존하며, 맵 뷰포트의 시야 몰입감을 최우선으로 확보한다.
+3. **최소한의 액션 버튼 + 포커스 중심 상호작용**: 복잡한 메뉴 대신 최소한의 액션 버튼(포커스 탐색: 보기/찾기/대화 + 단일 주 실행 `[A]` + 손에 든 물건 순환 `[Z]`)만으로 모든 행동을 완결한다.
+4. **서사·키워드 대화·책 열람 중심의 텍스트 경험**: 독백·관찰·`{키워드}` 대화·책 열람이 시선 분산 없이 자연스럽게 이어져야 한다.
+5. **손에 든 물건 중심의 간결한 상태 표시**: 핵심 상태와 현재 손에 든 물건을 메인 화면에서 즉시 확인·전환·사용할 수 있어야 한다.
+6. **공식 폰트 및 크기 고정**: UI 텍스트는 반드시 `avej-game/assets/fonts/DungGeunMo.ttf`를 사용하며 **폰트 크기는 `16px` (`font_size: 16.0`)을 유지**한다. 시각 위계는 크기 변경이 아니라 명도/색조, 역상 하이라이트, 구분선, 여백으로 표현한다.
+
+## 프로젝트 구조 및 가이드
+
+- Rust + Bevy 0.18 게임 크레이트는 `avej-game/`에 위치한다.
+- `reference/REF_win32-game-avej-prototype/`는 2005년 원본 Delphi 소스(읽기 전용)이다.
+- 개발 문서 및 아키텍처는 `docs/`와 `CLAUDE.md`를 참고한다.
