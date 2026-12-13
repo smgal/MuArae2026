@@ -7,7 +7,9 @@ pub mod help;
 pub mod input;
 pub mod inventory;
 pub mod layout;
+pub mod map_overlay;
 pub mod status;
+pub mod title;
 
 pub use camera::update_camera_viewport;
 pub use layout::setup_ui_layout_system;

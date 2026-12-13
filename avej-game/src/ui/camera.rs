@@ -40,8 +40,12 @@ pub fn update_camera_viewport(
 
     let x = (left.round().max(0.0) as u32).min(phys_w.saturating_sub(1));
     let y = (top.round().max(0.0) as u32).min(phys_h.saturating_sub(1));
-    let width = (size.x.round().max(1.0) as u32).min(phys_w - x);
-    let height = (size.y.round().max(1.0) as u32).min(phys_h - y);
+    // 픽셀-정확(pixel-exact) 직교 투영을 위해 뷰포트 폭·높이를 짝수 픽셀로 맞춘다.
+    // 홀수 크기(예: 647)면 직교 투영 경계가 ±0.5px 어긋나 모든 스프라이트 경계가 반픽셀 밀린다.
+    let raw_w = (size.x.round().max(2.0) as u32).min(phys_w - x);
+    let raw_h = (size.y.round().max(2.0) as u32).min(phys_h - y);
+    let width = (raw_w & !1).max(2).min(phys_w - x);
+    let height = (raw_h & !1).max(2).min(phys_h - y);
 
     for mut camera in &mut camera_query {
         let current = camera.viewport.as_ref();

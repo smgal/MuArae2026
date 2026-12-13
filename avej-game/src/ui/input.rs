@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 /// 단일 디스패치 UI 액션 타입 (키보드 + 마우스 공통)
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum ButtonAction {
     // 포커스 모드 및 주 실행
     Look,
@@ -21,7 +22,6 @@ pub enum ButtonAction {
     SwitchContextTab(ContextTab),
     DialogueKeyword(String),
     DialoguePresentEquipped,
-    DialogueSubmit,
     DialogueClose,
     BookPrevPage,
     BookNextPage,
@@ -32,6 +32,8 @@ pub enum ButtonAction {
     ToggleInventory,
     CycleTheme,
     ToggleHelp,
+    QuickSave,
+    ReturnToTitle,
     InventorySelect(usize),
     InventoryEquipSelected,
     CloseModal,
@@ -49,6 +51,8 @@ pub struct InputButton {
     pub action: ButtonAction,
     /// 역상(강조) 주 버튼 여부 (호버/기본 배경 계산용)
     pub is_primary: bool,
+    /// 선택(장착) 강조 상태 여부 (호버 해제 시 선택 배경 유지용)
+    pub is_selected: bool,
 }
 
 impl InputButton {
@@ -56,6 +60,15 @@ impl InputButton {
         Self {
             action,
             is_primary: false,
+            is_selected: false,
+        }
+    }
+
+    pub fn selected(action: ButtonAction) -> Self {
+        Self {
+            action,
+            is_primary: false,
+            is_selected: true,
         }
     }
 
@@ -63,6 +76,7 @@ impl InputButton {
         Self {
             action,
             is_primary: true,
+            is_selected: false,
         }
     }
 }
@@ -98,6 +112,8 @@ pub fn input_ui_system(
             Interaction::None => {
                 *bg_color = BackgroundColor(if button.is_primary {
                     pal.primary
+                } else if button.is_selected {
+                    pal.primary.with_alpha(0.18)
                 } else {
                     pal.void_bg
                 });

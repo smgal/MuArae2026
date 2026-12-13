@@ -1,0 +1,56 @@
+{
+  "version": 2,
+  "campaign": "MainCity",
+  "map_id": 100,
+  "location_name": "빈민 거주 구역 — 백야항 부두 하층가",
+  "player": {
+    "name": "서진",
+    "level": 1,
+    "hp": 100,
+    "max_hp": 100,
+    "mp": 40,
+    "max_mp": 50,
+    "xp": 0,
+    "gold": 180,
+    "tile_x": 50,
+    "tile_y": 80,
+    "direction": 0
+  },
+  "inventory": {
+    "items": [
+      {
+        "item_id": 51,
+        "aux1": 0,
+        "aux2": 0
+      },
+      {
+        "item_id": 50,
+        "aux1": 0,
+        "aux2": 0
+      }
+    ]
+  },
+  "equipped_index": 1,
+  "event_flags": {
+    "flags": {}
+  },
+  "discovered_keywords": [
+    "백야항",
+    "연화",
+    "의뢰",
+    "회선",
+    "작별"
+  ],
+  "city_state": {
+    "credits": 180,
+    "city_minutes": 1300.0,
+    "neural_sync": 100.0,
+    "current_district": "빈민 거주 구역",
+    "max_spire_floor": 3,
+    "step_counter": 0,
+    "ending": null
+  },
+  "map_changes": {
+    "changed_tiles": {}
+  }
+}

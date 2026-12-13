@@ -3,7 +3,7 @@
 use crate::components::{Direction, Player, TilePosition};
 use crate::core::PLAYER_MOVE_SPEED;
 use crate::resources::map_data::MapData;
-use crate::systems::collision::{check_moveable_rect_with_npcs, world_to_tile};
+use crate::systems::collision::{check_moveable_rect_with_npc_escape, world_to_tile};
 use bevy::prelude::*;
 use std::collections::HashSet;
 
@@ -18,12 +18,16 @@ pub fn player_input_system(
         &mut Player,
     )>,
     npc_query: Query<&TilePosition, (With<crate::components::Npc>, Without<Player>)>,
+    editor: Option<Res<crate::systems::map_editor::MapEditorState>>,
     _time: Res<Time>,
 ) {
+    let noclip = editor.is_some_and(|e| e.active && e.noclip);
     // Collect NPC positions for collision
     let npc_positions: HashSet<(u32, u32)> = npc_query.iter().map(|pos| (pos.x, pos.y)).collect();
 
-    for (mut transform, mut tile_pos, mut direction, mut input_direction, _) in query.iter_mut() {
+    for (mut transform, mut tile_pos, mut direction, mut input_direction, mut player) in
+        query.iter_mut()
+    {
         let mut move_direction = Vec2::ZERO;
         let mut has_input = false;
 
@@ -59,38 +63,76 @@ pub fn player_input_system(
         }
 
         if move_direction.length() <= 0.0 {
+            player.movement_accumulator = Vec2::ZERO;
             continue;
         }
 
         // FixedUpdate ensures consistent step.
         // Speed 120 * (1/60) = 2.0 pixels per frame exactly.
-
-        // Use fixed timestep for deterministic movement
+        // 2400 A.D. 고속 슬라이드워크(≫/∧) 위에서는 1.65배 가속 이동 (정수 픽셀 누적 유지).
         let dt = crate::core::config::FIXED_TIMESTEP;
-
-        let movement = if move_direction.length() > 0.0 {
-            move_direction.normalize() * PLAYER_MOVE_SPEED * dt
+        let on_slidewalk = map_data.get_tile(tile_pos.x, tile_pos.y).is_some_and(|t| {
+            matches!(
+                t,
+                crate::core::tiles::CITY_SLIDEWALK_H | crate::core::tiles::CITY_SLIDEWALK_V
+            )
+        });
+        let speed = if on_slidewalk {
+            PLAYER_MOVE_SPEED * 1.65
         } else {
-            Vec2::ZERO
+            PLAYER_MOVE_SPEED
         };
+        let delta = move_direction.normalize() * speed * dt;
+        player.movement_accumulator += delta;
 
-        // Sliding Logic with direct integer steps (guaranteed by FixedUpdate + 120 speed)
-        let mut final_x = transform.translation.x;
-        let mut final_y = transform.translation.y;
+        let step_x = player.movement_accumulator.x.trunc();
+        let step_y = player.movement_accumulator.y.trunc();
+        player.movement_accumulator.x -= step_x;
+        player.movement_accumulator.y -= step_y;
 
-        // Try X movement
-        if movement.x != 0.0 {
-            let next_x_pos = Vec2::new(final_x + movement.x, final_y);
-            if check_moveable_rect_with_npcs(next_x_pos, &map_data, &npc_positions) {
-                final_x += movement.x;
+        if step_x == 0.0 && step_y == 0.0 {
+            continue;
+        }
+
+        // Sliding Logic with integer pixel steps
+        let mut final_x = transform.translation.x.round();
+        let mut final_y = transform.translation.y.round();
+
+        // Try X movement (편집기 벽 통과 ON이면 맵 경계 안에서 자유 이동)
+        if step_x != 0.0 {
+            let cur_pos = Vec2::new(final_x, final_y);
+            let next_x_pos = Vec2::new(final_x + step_x, final_y);
+            let max_x = map_data.width as f32 * crate::core::config::TILE_WIDTH - 14.0;
+            if noclip {
+                if next_x_pos.x >= 14.0 && next_x_pos.x <= max_x {
+                    final_x += step_x;
+                }
+            } else if check_moveable_rect_with_npc_escape(
+                cur_pos,
+                next_x_pos,
+                &map_data,
+                &npc_positions,
+            ) {
+                final_x += step_x;
             }
         }
 
-        // Try Y movement
-        if movement.y != 0.0 {
-            let next_y_pos = Vec2::new(final_x, final_y + movement.y);
-            if check_moveable_rect_with_npcs(next_y_pos, &map_data, &npc_positions) {
-                final_y += movement.y;
+        // Try Y movement (편집기 벽 통과 ON이면 맵 경계 안에서 자유 이동)
+        if step_y != 0.0 {
+            let cur_pos = Vec2::new(final_x, final_y);
+            let next_y_pos = Vec2::new(final_x, final_y + step_y);
+            let max_y = map_data.height as f32 * crate::core::config::TILE_HEIGHT - 16.0;
+            if noclip {
+                if next_y_pos.y >= 16.0 && next_y_pos.y <= max_y {
+                    final_y += step_y;
+                }
+            } else if check_moveable_rect_with_npc_escape(
+                cur_pos,
+                next_y_pos,
+                &map_data,
+                &npc_positions,
+            ) {
+                final_y += step_y;
             }
         }
 

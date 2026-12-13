@@ -50,18 +50,52 @@ pub const SF_PIPE_FLOOR_H: u32 = 194; // 가로 기압 바닥 배관 (이동 가
 pub const SF_GOLDLEAF_BENCH: u32 = 195; // 금박 작업대 (시야 통과)
 pub const SF_PIPE_FLOOR_V: u32 = 196; // 세로 기압 바닥 배관 (이동 가능)
 
+// --- 2400 A.D. 풍 사이버 도시 신규 1비트 타일 (Row 13: 234..=251) ---
+
+pub const CITY_ROAD: u32 = 234; // 아스팔트 도로 (이동 가능)
+pub const CITY_SIDEWALK: u32 = 235; // 도시 보도 블록 (이동 가능)
+pub const CITY_SLIDEWALK_H: u32 = 236; // 가로 자동 이동 보도 (이동 가능)
+pub const CITY_SLIDEWALK_V: u32 = 237; // 세로 자동 이동 보도 (이동 가능)
+pub const CITY_GLASS_WALL: u32 = 238; // 고층 빌딩 유리 외벽 (그림자 생성)
+pub const CITY_NEON_WALL: u32 = 239; // 상업 구역 네온 간판 벽 (그림자 생성)
+pub const CITY_FENCE: u32 = 240; // 보안 철망 펜스 (시야 투과, 이동 불가)
+pub const CITY_ELEVATOR_DOOR: u32 = 241; // 승강기 문 (그림자 생성, 조작 가능)
+pub const CITY_ELEVATOR_FLOOR: u32 = 242; // 승강기 / 로비 바닥 (이동 가능)
+pub const CITY_KIOSK: u32 = 243; // 거리 정보 키오스크 / 공중 회선 부스 (시야 투과)
+pub const CITY_COUNTER: u32 = 244; // 술집 카운터 / 상점 진열대 (시야 투과)
+pub const CITY_CLINIC_BED: u32 = 245; // 신경 시술 의자 / 접선 침대 (시야 투과)
+pub const CITY_SERVER_RACK: u32 = 246; // 대형 광선 서버 랙 (시야 투과)
+pub const CITY_SUBWAY_TRACK: u32 = 247; // 지하철 선로 바닥 (이동 가능)
+pub const CITY_SEWER_GRATE: u32 = 248; // 하수 배수 격자 / 맨홀 (이동 가능)
+pub const CITY_LAMPPOST: u32 = 249; // 가로등 / 구역 표지 기둥 (시야 투과)
+pub const CITY_GATE_OPEN: u32 = 250; // 보안 검문 게이트 열림 (이동 가능)
+pub const CITY_GATE_CLOSE: u32 = 251; // 보안 검문 게이트 닫힘 (시야 투과, 이동 불가)
+
 // --- 속성 체크 함수 ---
 
 /// 문/에어락처럼 열기/닫기 가능한 타일인지 확인
 pub fn is_door_tile(tile_id: u32) -> bool {
     (OBJ_DOOR_BASE..=OBJ_DOOR_NAMED_OPEN).contains(&tile_id)
-        || matches!(tile_id, SF_AIRLOCK_CLOSE | SF_AIRLOCK_OPEN)
+        || matches!(
+            tile_id,
+            SF_AIRLOCK_CLOSE | SF_AIRLOCK_OPEN | CITY_GATE_OPEN | CITY_GATE_CLOSE
+        )
 }
 
-/// 신규 SF 오브젝트(관찰/조사 가능, 시야 투과)인지 확인
+/// 신규 SF/도시 오브젝트(관찰/조사 가능, 시야 투과)인지 확인
 pub fn is_sf_object_tile(tile_id: u32) -> bool {
     (SF_CANISTER_RACK..=SF_CRT_TERMINAL).contains(&tile_id)
-        || matches!(tile_id, SF_HATCH_CLOSE | SF_HATCH_OPEN | SF_GOLDLEAF_BENCH)
+        || matches!(
+            tile_id,
+            SF_HATCH_CLOSE
+                | SF_HATCH_OPEN
+                | SF_GOLDLEAF_BENCH
+                | CITY_KIOSK
+                | CITY_COUNTER
+                | CITY_CLINIC_BED
+                | CITY_SERVER_RACK
+                | CITY_LAMPPOST
+        )
 }
 
 /// 플레이어가 이동 가능한 타일인지 확인 (MOVEABLE_TILE_SET)
@@ -82,6 +116,14 @@ pub fn is_moveable_tile(tile_id: u32) -> bool {
             | SF_HATCH_OPEN
             | SF_PIPE_FLOOR_H
             | SF_PIPE_FLOOR_V
+            | CITY_ROAD
+            | CITY_SIDEWALK
+            | CITY_SLIDEWALK_H
+            | CITY_SLIDEWALK_V
+            | CITY_ELEVATOR_FLOOR
+            | CITY_SUBWAY_TRACK
+            | CITY_SEWER_GRATE
+            | CITY_GATE_OPEN
     )
 }
 
@@ -93,7 +135,10 @@ pub fn is_transmittable_tile(tile_id: u32) -> bool {
         return true;
     }
 
-    if matches!(tile_id, OBJ_WINDOW | OBJ_DOOR_WINDOWED_CLOSE) {
+    if matches!(
+        tile_id,
+        OBJ_WINDOW | OBJ_DOOR_WINDOWED_CLOSE | CITY_FENCE | CITY_GATE_CLOSE
+    ) {
         return true;
     }
 
@@ -104,7 +149,7 @@ pub fn is_transmittable_tile(tile_id: u32) -> bool {
     if (OBJ_MOVEABLE_BASE..=OBJ_MOVEABLE_END).contains(&tile_id) {
         return true;
     }
-    // SF 기기·작업대·해치 (단 SF_AIRLOCK_CLOSE=190 은 불투명 격벽이므로 그림자 생성!)
+    // SF/도시 기기·작업대·해치 (단 SF_AIRLOCK_CLOSE=190, CITY_ELEVATOR_DOOR=241 은 불투명 격벽이므로 그림자 생성!)
     if is_sf_object_tile(tile_id) {
         return true;
     }
@@ -123,7 +168,10 @@ pub fn is_lookable_tile(tile_id: u32) -> bool {
     if (OBJ_BASE..=OBJ_END).contains(&tile_id) {
         return true;
     }
-    if tile_id == OBJ_DOOR_NAMED_CLOSE || tile_id == SF_AIRLOCK_CLOSE {
+    if matches!(
+        tile_id,
+        OBJ_DOOR_NAMED_CLOSE | SF_AIRLOCK_CLOSE | CITY_ELEVATOR_DOOR | CITY_GATE_CLOSE
+    ) {
         return true;
     }
     if is_sf_object_tile(tile_id) {
@@ -138,7 +186,7 @@ mod tests {
 
     #[test]
     fn shadow_casting_is_the_inverse_of_transmittability() {
-        for tile_id in 0..=SF_PIPE_FLOOR_V {
+        for tile_id in 0..=CITY_GATE_CLOSE {
             assert_eq!(
                 casts_shadow(tile_id),
                 !is_transmittable_tile(tile_id),

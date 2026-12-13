@@ -321,7 +321,16 @@ pub fn npc_line_of_sight_system(
         }
 
         let npc_center = transform_to_map_pixel(&npc_transform, map.height);
-        let rays_reached = npc_rays_reached(&map, player_pixel, npc_center);
+        // 256×256 대도시 최적화: 뷰포트 반경(약 16타일) 바깥 NPC는 Bresenham 레이 생략 후 숨김 처리
+        let max_dx = (TILE_WIDTH as i32) * 16;
+        let max_dy = (TILE_HEIGHT as i32) * 14;
+        let rays_reached = if (npc_center.x - player_pixel.x).abs() > max_dx
+            || (npc_center.y - player_pixel.y).abs() > max_dy
+        {
+            0
+        } else {
+            npc_rays_reached(&map, player_pixel, npc_center)
+        };
 
         let next_visibility = if rays_reached == 0 {
             Visibility::Hidden

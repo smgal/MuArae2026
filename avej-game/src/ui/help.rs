@@ -58,6 +58,15 @@ pub fn help_ui_system(
             "손에 든 물건 순환 (대화 중에도 증거 교체 가능)",
         ),
         ("[I] 가방", "소지품 상세 및 능력치 열기/닫기"),
+        ("[F5] 저장", "현재 위치·인벤토리·진행도 저장 ('이어 하기'용)"),
+        (
+            "[F9] 맵편집",
+            "인게임 실시간 타일 편집 모드 ON/OFF ([F8/Ctrl+S] 저장)",
+        ),
+        (
+            "[F10] 지도",
+            "전체 지도 / 현재 위치 확대 지도(64×64) 열기 ([Tab] 전환)",
+        ),
         (
             "[F2] 색조",
             "단색 CRT 색감 순환 (Cyan/Green/Vermilion/White)",
@@ -158,15 +167,63 @@ pub fn help_ui_system(
                             }
                         });
 
-                    // 하단 닫기 버튼
+                    // 하단 저장 / 타이틀 / 닫기 버튼
                     modal
                         .spawn(Node {
                             width: Val::Percent(100.0),
                             padding: UiRect::all(Val::Px(12.0)),
-                            justify_content: JustifyContent::FlexEnd,
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
                             ..default()
                         })
                         .with_children(|foot| {
+                            foot.spawn(Node {
+                                flex_direction: FlexDirection::Row,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|left_btns| {
+                                left_btns
+                                    .spawn((
+                                        Button,
+                                        Node {
+                                            padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
+                                            border: UiRect::all(Val::Px(1.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(pal.void_bg),
+                                        BorderColor::from(pal.border),
+                                        InputButton::standard(ButtonAction::QuickSave),
+                                    ))
+                                    .with_children(|b| {
+                                        b.spawn((
+                                            Text::new("[F5] 지금 저장"),
+                                            fixed_font(font.clone()),
+                                            TextColor(pal.primary),
+                                        ));
+                                    });
+                                left_btns
+                                    .spawn((
+                                        Button,
+                                        Node {
+                                            padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
+                                            border: UiRect::all(Val::Px(1.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(pal.void_bg),
+                                        BorderColor::from(pal.border),
+                                        InputButton::standard(ButtonAction::ReturnToTitle),
+                                    ))
+                                    .with_children(|b| {
+                                        b.spawn((
+                                            Text::new("타이틀 화면으로"),
+                                            fixed_font(font.clone()),
+                                            TextColor(pal.focus_accent),
+                                        ));
+                                    });
+                            });
+
                             foot.spawn((
                                 Button,
                                 Node {

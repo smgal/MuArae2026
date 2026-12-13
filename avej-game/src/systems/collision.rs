@@ -50,7 +50,30 @@ pub fn check_tile_collision(tile_x: u32, tile_y: u32, map_data: &MapData) -> boo
     false
 }
 
+/// 플레이어의 4코너 충돌 박스가 걸쳐 있는 모든 타일 좌표를 반환한다.
+pub fn player_occupied_tiles(
+    world_center: Vec2,
+    map_height: u32,
+) -> std::collections::HashSet<(u32, u32)> {
+    let left = world_center.x - PLAYER_HALF_W;
+    let right = world_center.x + PLAYER_HALF_W - 1.0;
+    let top = world_center.y + PLAYER_HALF_H;
+    let bottom = world_center.y - PLAYER_HALF_H;
+    let corners = [
+        Vec2::new(left, top),
+        Vec2::new(right, top),
+        Vec2::new(right, bottom),
+        Vec2::new(left, bottom),
+    ];
+    let mut out = std::collections::HashSet::with_capacity(4);
+    for p in corners {
+        out.insert(world_to_tile(p, map_height));
+    }
+    out
+}
+
 /// 원본 m_MoveTest + NPC Collision
+#[allow(dead_code)]
 pub fn check_moveable_rect_with_npcs(
     world_center: Vec2,
     map_data: &MapData,
@@ -62,24 +85,67 @@ pub fn check_moveable_rect_with_npcs(
     }
 
     // 2. Check NPC Collision
-    let left = world_center.x - PLAYER_HALF_W;
-    let right = world_center.x + PLAYER_HALF_W - 1.0;
-    let top = world_center.y + PLAYER_HALF_H;
-    let bottom = world_center.y - PLAYER_HALF_H;
-    let corners = [
-        Vec2::new(left, top),
-        Vec2::new(right, top),
-        Vec2::new(right, bottom),
-        Vec2::new(left, bottom),
-    ];
-    for p in corners {
-        let (tx, ty) = world_to_tile(p, map_data.height);
-        if npc_positions.contains(&(tx, ty)) {
+    for tile in player_occupied_tiles(world_center, map_data.height) {
+        if npc_positions.contains(&tile) {
             return false;
         }
     }
 
     true
+}
+
+/// 플레이어 이동 가능 여부 검사 (겹침 자동 탈출 포함):
+/// - 평상시에는 NPC가 점유한 타일로 진입을 차단한다.
+/// - 어떤 이유로 이미 NPC 타일과 겹친 상태라면, 지형이 이동 가능하고 겹친 NPC 중심에서
+///   멀어지거나 겹침이 줄어드는 방향의 이동을 허용해 영구 교착(끼임)을 방지한다.
+pub fn check_moveable_rect_with_npc_escape(
+    current_center: Vec2,
+    next_center: Vec2,
+    map_data: &MapData,
+    npc_positions: &std::collections::HashSet<(u32, u32)>,
+) -> bool {
+    // 1. 맵 지형 충돌은 항상 엄격히 준수
+    if !check_moveable_rect(next_center, map_data) {
+        return false;
+    }
+
+    let next_overlap: Vec<(u32, u32)> = player_occupied_tiles(next_center, map_data.height)
+        .into_iter()
+        .filter(|t| npc_positions.contains(t))
+        .collect();
+
+    if next_overlap.is_empty() {
+        return true;
+    }
+
+    // 현재 이미 NPC와 겹쳐 있는 상태인지 확인
+    let current_overlap: Vec<(u32, u32)> = player_occupied_tiles(current_center, map_data.height)
+        .into_iter()
+        .filter(|t| npc_positions.contains(t))
+        .collect();
+
+    if current_overlap.is_empty() {
+        // 정상 상태에서는 NPC 타일로 새로 겹쳐 들어가는 것을 차단
+        return false;
+    }
+
+    // 이미 겹쳐 있는 상태: 새로 다른 NPC와 겹치는 것이 아니고,
+    // 겹친 NPC 타일 중심들과의 거리가 멀어지거나 겹치는 타일 수가 줄어들면 탈출 이동 허용!
+    let introduced_new_npc = next_overlap.iter().any(|t| !current_overlap.contains(t));
+    if introduced_new_npc {
+        return false;
+    }
+    if next_overlap.len() < current_overlap.len() {
+        return true;
+    }
+
+    let dist_sum = |center: Vec2| -> f32 {
+        current_overlap
+            .iter()
+            .map(|&(nx, ny)| center.distance_squared(tile_to_world(nx, ny, map_data.height)))
+            .sum()
+    };
+    dist_sum(next_center) > dist_sum(current_center) + f32::EPSILON
 }
 
 /// 원본 m_MoveTest: 플레이어 중심 월드에서 4코너 타일이 모두 이동 가능한지 검사

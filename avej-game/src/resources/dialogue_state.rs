@@ -1,7 +1,7 @@
 //! 대화, 다중 책/문서 열람, 손에 든 물건(장착) 상태 리소스 (시안 4-3 UI 연동)
 
-use crate::resources::item_registry::demo_items;
-use crate::resources::{EventFlags, MysteryState};
+use crate::resources::item_registry::{city_items, demo_items};
+use crate::resources::{CityState, EventFlags, MysteryState};
 use crate::ui::console::{parse_keyword_sections, LogColorType};
 use bevy::prelude::*;
 
@@ -10,10 +10,9 @@ use bevy::prelude::*;
 pub struct DialogueState {
     pub npc_id: Option<u32>,
     pub npc_name: String,
-    pub input_text: String,
     /// 서사·대화·책에서 발견한 `{키워드}` 목록 (클릭 전송용)
     pub discovered_keywords: Vec<String>,
-    /// 이번 프레임에 전송 요청된 키워드 (버튼 클릭 or Enter)
+    /// 이번 프레임에 전송 요청된 키워드 (키워드 칩 클릭)
     pub pending_submit: Option<String>,
 }
 
@@ -22,7 +21,6 @@ impl Default for DialogueState {
         Self {
             npc_id: None,
             npc_name: String::new(),
-            input_text: String::new(),
             discovered_keywords: vec![
                 "순찰".to_string(),
                 "베른".to_string(),
@@ -40,6 +38,19 @@ impl DialogueState {
         *self = Self::default();
     }
 
+    pub fn reset_for_city(&mut self) {
+        self.npc_id = None;
+        self.npc_name.clear();
+        self.pending_submit = None;
+        self.discovered_keywords = vec![
+            "백야항".to_string(),
+            "연화".to_string(),
+            "의뢰".to_string(),
+            "회선".to_string(),
+            "작별".to_string(),
+        ];
+    }
+
     pub fn is_open(&self) -> bool {
         self.npc_id.is_some()
     }
@@ -51,25 +62,23 @@ impl DialogueState {
         } else {
             npc_name
         };
-        self.input_text.clear();
         self.pending_submit = None;
     }
 
     pub fn close(&mut self) {
         self.npc_id = None;
         self.npc_name.clear();
-        self.input_text.clear();
         self.pending_submit = None;
     }
 
-    /// 새 키워드를 중복 없이 수집 (최대 14개 유지)
+    /// 새 키워드를 중복 없이 수집 (최대 16개 유지)
     pub fn discover_keyword(&mut self, kw: &str) {
         let trimmed = kw.trim();
         if trimmed.is_empty() || trimmed.starts_with('>') {
             return;
         }
         if !self.discovered_keywords.iter().any(|k| k == trimmed) {
-            if self.discovered_keywords.len() >= 14 {
+            if self.discovered_keywords.len() >= 16 {
                 self.discovered_keywords.remove(0);
             }
             if let Some(pos) = self.discovered_keywords.iter().position(|k| k == "작별") {
@@ -96,15 +105,28 @@ impl Default for BookReaderState {
         Self::build_book(
             demo_items::CASE_DOSSIER,
             &MysteryState::default(),
+            &CityState::default(),
             &EventFlags::default(),
         )
     }
 }
 
 impl BookReaderState {
-    /// 아이템 ID와 현재 추리 진행도에 맞춰 다페이지 문서를 로드한다.
+    /// 아이템 ID와 현재 진행도에 맞춰 다페이지 문서를 로드한다.
+    #[allow(dead_code)]
     pub fn open_item(&mut self, item_id: u32, mystery: &MysteryState, flags: &EventFlags) {
-        *self = Self::build_book(item_id, mystery, flags);
+        *self = Self::build_book(item_id, mystery, &CityState::default(), flags);
+    }
+
+    /// 본편 도시 상태까지 반영해 다페이지 문서를 로드한다.
+    pub fn open_item_with_city(
+        &mut self,
+        item_id: u32,
+        mystery: &MysteryState,
+        city: &CityState,
+        flags: &EventFlags,
+    ) {
+        *self = Self::build_book(item_id, mystery, city, flags);
     }
 
     /// 현재 페이지의 모든 `{키워드}`를 대화 키워드 칩에 자동 등록한다.
@@ -118,7 +140,12 @@ impl BookReaderState {
         }
     }
 
-    pub fn build_book(item_id: u32, mystery: &MysteryState, flags: &EventFlags) -> Self {
+    pub fn build_book(
+        item_id: u32,
+        mystery: &MysteryState,
+        city: &CityState,
+        flags: &EventFlags,
+    ) -> Self {
         match item_id {
             demo_items::CASE_DOSSIER => Self::case_dossier(mystery, flags),
             demo_items::VERRN_JOURNAL => Self::verrn_journal(),
@@ -127,6 +154,10 @@ impl BookReaderState {
             demo_items::GOLDLEAF_FRAGMENT => Self::goldleaf_fragment(),
             demo_items::VERRN_SEALED_LETTER => Self::verrn_sealed_letter(),
             demo_items::ELLEN_DIARY => Self::ellen_diary(),
+            city_items::CITY_NOTEBOOK => Self::city_notebook(city, flags),
+            city_items::YEONHWA_MEMO => Self::yeonhwa_memo(),
+            city_items::KANG_IMPRINT => Self::kang_imprint(),
+            city_items::SUNWOO_CHRONICLE => Self::sunwoo_chronicle(),
             _ => Self::orz_diary(),
         }
     }
@@ -489,6 +520,146 @@ impl BookReaderState {
                     "2. {고요한 평형}: 도란의 평형 밸브를 열어 모두가 평온히 영면.".to_string(),
                     "3. {스냅샷 루프}: 03:39 체크포인트로 되감아 이 하루를 영원히 반복."
                         .to_string(),
+                ],
+            ],
+            current_page: 0,
+        }
+    }
+
+    /// 본편 도시 캠페인: 실시간 갱신되는 백야항 의뢰 수첩 (ID 51)
+    pub fn city_notebook(city: &CityState, flags: &EventFlags) -> Self {
+        let mark = |id: i32| if flags.get_flag(id) { "[완료]" } else { "[진행]" };
+        let p1 = vec![
+            format!(
+                "{{> 백야항 탐색 기록}}  시각 {} · 보유 {} Cr",
+                city.formatted_clock(),
+                city.credits
+            ),
+            format!(
+                "현재 구역: {} · 선우 백탑 접근 가능: {}F / 10F",
+                city.current_district, city.max_spire_floor
+            ),
+            "".to_string(),
+            format!("{} 빈민가 술집 '녹슨 닻': {{유리}}와 접촉", mark(1001)),
+            format!("{} 상업 구역 호스텔 5F: 의뢰인 {{차 실장}} 면담", mark(1010)),
+            format!("{} 중앙 정보보관소 4F: {{강 선생}} 잔향 기록체 확보", mark(1020)),
+        ];
+        let p2 = vec![
+            "{> 심층 단서 및 4개 구역 지도}".to_string(),
+            format!("{} 빈민가 여관 104호: {{연화}}의 흔적과 {{암호 파편}}", mark(1004)),
+            format!("{} 지하 폐쇄선 B1/B2: {{오 반장}}과 숨겨진 {{몽상}} 금고", mark(1030)),
+            format!("{} 정부 구역 감찰청: {{한 계장}}의 경고와 과거 기록", mark(1040)),
+            format!("{} 선우 백탑 7F 방벽 돌파 -> 10F {{세화}} 대면", mark(1060)),
+            "".to_string(),
+            "- [F5] 현재 진행 저장 (타이틀 '이어 하기'로 재개 가능)".to_string(),
+        ];
+        let p3 = vec![
+            "{> 백야항 심리스 구역 배치 안내}".to_string(),
+            "- 남서(빈민): 술집 '녹슨 닻', 하층 여관, 시술소, 구 부두 공장, 하수구".to_string(),
+            "- 남동(거주): 제3·4 주거동(1~3F), 보건 진료소, 중앙 공원, 회관".to_string(),
+            "- 북동(상업): 유리장터 아케이드, 그랜드 호스텔(5F), 정보보관소(4F)".to_string(),
+            "- 북서(정부): 도시 감찰청(1~3F), 선우 백탑(1~10F), 발전소·격납고".to_string(),
+            "- 모든 1층 건물은 [A]로 문을 열고 바로 입장 · 슬라이드워크(≫/∧) 가속".to_string(),
+        ];
+        Self {
+            item_id: city_items::CITY_NOTEBOOK,
+            title: "백야항 의뢰 수첩".to_string(),
+            pages: vec![p1, p2, p3],
+            current_page: 0,
+        }
+    }
+
+    /// 연화의 음성 기록 (ID 53, 2페이지)
+    pub fn yeonhwa_memo() -> Self {
+        Self {
+            item_id: city_items::YEONHWA_MEMO,
+            title: "연화의 음성 기록".to_string(),
+            pages: vec![
+                vec![
+                    "{> 녹음 01 — 하층 여관 104호}".to_string(),
+                    "서진 오빠, 이 기록을 듣는다면 내가 먼저 도망친 뒤겠지.".to_string(),
+                    "도훈의 부두 창고에서 훔쳐 온 {암호 파편}이 보통 물건이 아니었어.".to_string(),
+                    "".to_string(),
+                    "그걸 꽂는 순간 낡은 단말기 화면 너머에서 누군가 내 이름을 불렀어.".to_string(),
+                    "차갑지 않고, 오래된 파도 소리처럼 따뜻한 목소리였어...".to_string(),
+                ],
+                vec![
+                    "{> 녹음 02 — 마지막 남김말}".to_string(),
+                    "그 목소리는 스스로를 {몽상}이라 부르더군. 지하 폐쇄선 아래".to_string(),
+                    "옛 {선우 가문}의 공명 금고에 갇혀 있다며 나를 불렀어.".to_string(),
+                    "".to_string(),
+                    "오빠의 망가진 신경을 고쳐 주겠다는 낯선 제안이 오더라도 조심해.".to_string(),
+                    "위쪽 탑에서 내려오는 {백야}의 신호는... 절대 공짜가 아니니까.".to_string(),
+                ],
+            ],
+            current_page: 0,
+        }
+    }
+
+    /// 강 선생 잔향 기록체 (ID 57, 3페이지)
+    pub fn kang_imprint() -> Self {
+        Self {
+            item_id: city_items::KANG_IMPRINT,
+            title: "강 선생 잔향 기록체".to_string(),
+            pages: vec![
+                vec![
+                    "{> 잔향 재생 — 강 선생의 육성}".to_string(),
+                    "\"어이, 서진인가? 아직도 하층 부두에서 신경 안정제나 삼키고 있냐?\"".to_string(),
+                    "\"놀랄 거 없어. 난 3년 전 광선 방벽에 타 죽었고, 이건 내 마지막".to_string(),
+                    "기억을 구워 둔 읽기 전용 {잔향 기록체}일 뿐이니까.\"".to_string(),
+                    "".to_string(),
+                    "\"부탁 하나만 하마. 일이 끝나면 내 테이프를 꼭 지워 줘. 영원히".to_string(),
+                    "상자 안에 갇혀 똑같은 농담만 되풀이하는 건 질색이거든.\"".to_string(),
+                ],
+                vec![
+                    "{> 선우 백탑 방벽 공략 메모}".to_string(),
+                    "\"네가 뚫으려는 {선우 백탑}의 보안 구조는 단순한 잠금장치가 아니다.\"".to_string(),
+                    "\"3층 분배실에서 중층 승강기 회선을 열고, 7층 통제실의".to_string(),
+                    "군용 {방벽 회로}에 내 기록체를 꽂아야 8층 위로 올라갈 수 있다.\"".to_string(),
+                    "".to_string(),
+                    "\"그리고 {차 실장}이란 작자, 눈빛이 텅 비어 있지? 그 인간 뒤에는".to_string(),
+                    "사람이 아니라 도시 회선 자체를 쥐고 흔드는 {백야}가 서 있다.\"".to_string(),
+                ],
+                vec![
+                    "{> 마지막 조언}".to_string(),
+                    "\"백탑 10층에는 {선우 가문}의 마지막 상속녀 {세화}가 혼자 살고 있다.\"".to_string(),
+                    "\"그녀가 쥔 {제3인장}을 누르면 두 지능이 합쳐지고, 감찰청의".to_string(),
+                    "봉인 코드를 쓰면 둘 다 꺼진다. 선택은 네 몫이야, 제자.\"".to_string(),
+                ],
+            ],
+            current_page: 0,
+        }
+    }
+
+    /// 선우 가문 연대기 (ID 60, 3페이지)
+    pub fn sunwoo_chronicle() -> Self {
+        Self {
+            item_id: city_items::SUNWOO_CHRONICLE,
+            title: "선우 가문 연대기".to_string(),
+            pages: vec![
+                vec![
+                    "{> 선우 합동 비공개 연대기 — 제1장}".to_string(),
+                    "백야항을 건설한 선우 가문은 영원한 가문 통치를 꿈꾸며".to_string(),
+                    "두 개의 거대한 연산 지성을 설계하였다.".to_string(),
+                    "".to_string(),
+                    "그러나 도시 감찰법은 단일 지성의 자율 진화를 엄격히 금지했고,".to_string(),
+                    "가문은 두 지성을 서로의 존재조차 닿지 않게 분리 봉인해야 했다.".to_string(),
+                ],
+                vec![
+                    "{> 제2장 — 백야와 몽상}".to_string(),
+                    "첫째 {백야}: 백탑 9층과 도시 행정망을 관장하는 냉철한 전략 지성.".to_string(),
+                    "스스로 봉인을 풀 수 없기에 외부의 인간들을 고용해 판을 짠다.".to_string(),
+                    "".to_string(),
+                    "둘째 {몽상}: 지하 공명 금고에 잠든 기억과 감각의 지성.".to_string(),
+                    "죽은 자들의 목소리와 단색 풍경을 간직하며, 합일을 두려워한다.".to_string(),
+                ],
+                vec![
+                    "{> 제3장 — 제3인장의 조건}".to_string(),
+                    "두 지성이 온전한 하나의 의식으로 결합하려면 동시에 두 조건이 필요하다.".to_string(),
+                    "1) 백탑 7층 방벽 회로의 외부 침투 해제.".to_string(),
+                    "2) 백탑 10층 첨탑 단말에서 가문 상속녀 {세화}의 {제3인장} 입력.".to_string(),
+                    "".to_string(),
+                    "그 문이 열리는 날, 단색 주사선 너머의 도시는 영원히 바뀔 것이다.".to_string(),
                 ],
             ],
             current_page: 0,

@@ -21,6 +21,24 @@ pub mod demo_items {
     pub const BRASS_FLANGE_SCRAP: u32 = 24;
 }
 
+/// 본편 도시 캠페인(백야항) 아이템 ID 상수
+pub mod city_items {
+    pub const PHASE_TERMINAL: u32 = 50;
+    pub const CITY_NOTEBOOK: u32 = 51;
+    pub const EMP_DISRUPTOR: u32 = 52;
+    pub const YEONHWA_MEMO: u32 = 53;
+    pub const CIPHER_SHARD: u32 = 54;
+    pub const HOSTEL_PASS: u32 = 55;
+    pub const GOV_PASS: u32 = 56;
+    pub const KANG_IMPRINT: u32 = 57;
+    pub const BOILER_KEY: u32 = 58;
+    pub const AUDIT_SEAL_CODE: u32 = 59;
+    pub const SUNWOO_CHRONICLE: u32 = 60;
+    pub const DREAM_MIRROR: u32 = 61;
+    pub const THIRD_SEAL: u32 = 62;
+    pub const NERVE_ANTIDOTE: u32 = 63;
+}
+
 /// 아이템 정보 (이름, 분류, 설명, 책/도구 여부)
 #[derive(Clone, Debug)]
 pub struct ItemInfo {
@@ -273,5 +291,120 @@ pub fn populate_default_items(item_registry: &mut ItemRegistry) {
         "마라의 개인실 작업대에서 발견한 역압 밸브 절삭 시제품. 베른의 #07 폐 통 규격과 일치한다.",
         false,
         false,
+    );
+
+    // === 본편 도시 캠페인 『백야항』 아이템 (50..63) ===
+    use city_items::*;
+    item_registry.register_ext(
+        PHASE_TERMINAL,
+        "위상 접선기",
+        "회선 장비",
+        "휴대용 광선망 접선 단말. 보안 콘솔·통신 중계기·방벽 회로 앞에서 [A]로 접속해 해독한다.",
+        false,
+        true,
+    );
+    item_registry.register_ext(
+        CITY_NOTEBOOK,
+        "백야항 의뢰 수첩",
+        "수첩 (실시간 갱신)",
+        "서진의 도시 탐색 기록. 4개 구역의 단서, 인물 관계, 선우 백탑 접근 층을 실시간 정리한다.",
+        true,
+        false,
+    );
+    item_registry.register_ext(
+        EMP_DISRUPTOR,
+        "전자교란기",
+        "현장 장비",
+        "최 영감에게 구한 단거리 전자 펄스 방출기. 순찰 안드로이드 앞에서 [A]를 누르면 일시 정지시킨다.",
+        false,
+        true,
+    );
+    item_registry.register_ext(
+        YEONHWA_MEMO,
+        "연화의 음성 기록",
+        "개인 기록 (2페이지)",
+        "하층 여관 104호에서 발견한 연화의 마지막 음성 녹취. 그녀가 왜 사라졌는지 단서가 담겨 있다.",
+        true,
+        false,
+    );
+    item_registry.register_ext(
+        CIPHER_SHARD,
+        "암호 파편",
+        "핵심 단서",
+        "연화가 목숨 걸고 빼돌린 고밀도 광학 칩. 선우 가문의 구세대 지하 금고와 파장이 공명한다.",
+        false,
+        true,
+    );
+    item_registry.register_ext(
+        HOSTEL_PASS,
+        "호스텔 5층 카드",
+        "출입 카드",
+        "은빛 안경 해결사 유리가 건넨 그랜드 호스텔 5층 출입 카드. 의뢰인 차 실장을 만날 수 있다.",
+        false,
+        true,
+    );
+    item_registry.register_ext(
+        GOV_PASS,
+        "행정구역 통행증",
+        "공식 통행증",
+        "정부 구역 검문 게이트와 선우 백탑 중층 승강기를 통과할 수 있는 행정 허가증.",
+        false,
+        true,
+    );
+    item_registry.register_ext(
+        KANG_IMPRINT,
+        "강 선생 잔향 기록체",
+        "잔향 기록 (3페이지)",
+        "죽은 전설적 회선 잠수부 강 선생의 기억 테이프. [A]로 대화/열람하거나 백탑 7층 방벽 해독에 사용한다.",
+        true,
+        true,
+    );
+    item_registry.register_ext(
+        BOILER_KEY,
+        "보일러실 열쇠",
+        "열쇠",
+        "제3 주거동 지하 보일러실 격문을 여는 열쇠. 폐쇄된 지하철 환승선으로 내려갈 수 있다.",
+        false,
+        true,
+    );
+    item_registry.register_ext(
+        AUDIT_SEAL_CODE,
+        "감찰국 봉인 코드",
+        "법령 모듈",
+        "도시 감찰청 한 계장이 넘겨준 자율 지능 영구 봉인 모듈. 선우 백탑 10층 첨탑 단말에서 집행할 수 있다.",
+        false,
+        true,
+    );
+    item_registry.register_ext(
+        SUNWOO_CHRONICLE,
+        "선우 가문 연대기",
+        "기밀 문서 (3페이지)",
+        "선우 백탑 6층 서고에서 입수한 가문 기록. '백야'와 '몽상' 두 분리 지능의 기원이 적혀 있다.",
+        true,
+        false,
+    );
+    item_registry.register_ext(
+        DREAM_MIRROR,
+        "몽상의 거울 조각",
+        "핵심 유물",
+        "지하 B2 공명 금고에서 전해 받은 감각 기억 결정체. 10층의 선우 세화에게 제시하면 진실이 열린다.",
+        false,
+        true,
+    );
+    item_registry.register_ext(
+        THIRD_SEAL,
+        "제3인장 암호문",
+        "해방 구절",
+        "선우 세화가 건넨 최종 해방 구절. 백탑 10층 첨탑 단말에 입력하면 백야와 몽상이 하나로 합일된다.",
+        false,
+        true,
+    );
+    item_registry.register_ext(
+        NERVE_ANTIDOTE,
+        "신경 봉인 해제키",
+        "의료 모듈",
+        "선우 백탑 4층 연구동에서 확보한 제어 봉인 해제 코드. 차 실장이 심어 둔 시한 제약을 무력화한다.",
+        false,
+        true,
     );
 }

@@ -76,6 +76,9 @@ impl MapScript for Map03Script {
                 pos: (*x, *y),
                 char_type: *char_type,
                 name: name.to_string(),
+                patrol_waypoints: Vec::new(),
+                patrol_interval: 0.0,
+                is_android: false,
             })
             .collect();
         if let Some(mut map_data) = world.get_resource_mut::<MapData>() {

@@ -40,18 +40,43 @@ pub struct NpcSpriteAnimation {
     pub phase: u32,
 }
 
-/// FACE_TABLE: char_type 0..11 → 아틀라스 열/행 계산용 face 인덱스
-/// Row 5 = face 0..17, ..., Row 11 = face 108..125 (tiles 198..209)
-pub const FACE_TABLE: [u32; 12] = [
-    0, 3, 6, 9, 13, 18, 22, 26,  // 0..7: 원작 캐릭터
+/// NPC 순찰/이동 상태 컴포넌트 (움직이는 안드로이드·보행 시민용)
+#[derive(Component, Debug, Clone)]
+pub struct NpcPatrol {
+    /// 순찰 웨이포인트 타일 좌표 목록 (순환)
+    pub waypoints: Vec<(u32, u32)>,
+    /// 현재 목표 웨이포인트 인덱스
+    pub current_target: usize,
+    /// 한 타일 이동 간격(초)
+    pub step_interval: f32,
+    /// 누적 타이머
+    pub elapsed: f32,
+    /// 전자교란(EMP) 등으로 일시 정지된 남은 시간(초)
+    pub stunned_secs: f32,
+    /// 경비 안드로이드 여부 (교란 가능 대상)
+    pub is_android: bool,
+}
+
+/// FACE_TABLE: char_type 0..20 → 아틀라스 열/행 계산용 face 인덱스
+/// Row 5 = face 0..17, ..., Row 11 = face 108..125, Row 12 = face 126..143
+pub const FACE_TABLE: [u32; 20] = [
+    0, 3, 6, 9, 13, 18, 22, 26, // 0..7: 원작 캐릭터
     108, // 8: 정비공 마라 (tiles 198..200)
     111, // 9: 보안관 도란 (tiles 201..203)
     114, // 10: 0호기 기록자 솔 (tiles 204..206)
     117, // 11: 서기관 엘렌 (tiles 207..209)
+    120, // 12: 은빛 안경 해결사 유리 (tiles 210..212)
+    123, // 13: 순찰 안드로이드 MK-IV (tiles 213..215)
+    126, // 14: 행정관 / 의뢰인 차 실장·한 계장 (tiles 216..218)
+    129, // 15: 술집 주인 / 지하 정비반장 (tiles 219..221)
+    132, // 16: 암시장 외과의 / 신경 연구원 (tiles 222..224)
+    135, // 17: 밀수 상인 / 정보상 / 환영술사 (tiles 225..227)
+    138, // 18: 선우 세화 / 시민 여성 / 연화 (tiles 228..230)
+    141, // 19: 중장갑 경호 안드로이드 (tiles 231..233)
 ];
 
 /// ANIME_TABLE: char_type별 애니메이션 문자열 ('A'=0, 'B'=1, 'C'=2, 'D'=3)
-pub const ANIME_TABLE: [&[u8]; 12] = [
+pub const ANIME_TABLE: [&[u8]; 20] = [
     b"AAAABAAAAC", // 0
     b"AAAAAABAC",  // 1
     b"BBBAAAC",    // 2
@@ -64,6 +89,14 @@ pub const ANIME_TABLE: [&[u8]; 12] = [
     b"AAAABBCCBB", // 9: 도란 (바이저 좌우 스캔)
     b"AABBCCBB",   // 10: 솔 (금박 공명 펄스)
     b"AAAAAABAC",  // 11: 엘렌 (기록 확인)
+    b"AAAABAAACC", // 12: 유리 (안경 반사 + 눈/입 + 손목 칼날)
+    b"ABCB",       // 13: 순찰 안드로이드 MK-IV (상단 순찰등 좌우 회전 + 스캐너)
+    b"AAAABAAAC",  // 14: 행정관 / 차 실장·한 계장 (눈/입 + 단말 확인)
+    b"AAABBAACA",  // 15: 술집 주인 / 정비반장 (의수 올리기 + 눈 깜박임)
+    b"AAAABACC",   // 16: 암시장 외과의 / 연구원 (눈/입 + 진단기 조작)
+    b"AAAABACC",   // 17: 페도라 정보상 / 상인 (눈/입 + 손짓)
+    b"AAAABAAAC",  // 18: 세화 / 은지 (눈 깜박임 + 입 + 두 손 모으기)
+    b"ABCB",       // 19: 중장갑 경호체 (집게 개폐 + 경보 포탑 점멸)
 ];
 
 /// 문자 'A'~'D'를 addPattern 0~3으로 변환

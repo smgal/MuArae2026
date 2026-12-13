@@ -128,6 +128,9 @@ impl MapScript for Map02Script {
                 pos: (*x, *y),
                 char_type: *char_type,
                 name: name.to_string(),
+                patrol_waypoints: Vec::new(),
+                patrol_interval: 0.0,
+                is_android: false,
             })
             .collect();
 

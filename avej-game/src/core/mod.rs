@@ -10,11 +10,12 @@ pub mod tiles;
 
 pub use config::*;
 
-use crate::core::game_state::GameState;
+use crate::core::game_state::{ActiveCampaign, GameState, PendingLaunch};
+use crate::resources::save_data::SessionSaveCache;
 use crate::resources::time_events::TimeEvents;
 use crate::resources::{
-    ActiveEvents, BookReaderState, DialogueState, EquippedItem, EventFlags, MysteryState,
-    ScreenColorMask,
+    ActiveEvents, BookReaderState, CityState, DialogueState, EquippedItem, EventFlags,
+    MysteryState, ScreenColorMask,
 };
 use crate::systems::{
     camera::camera_follow_player_system, map_renderer::setup_map_system,
@@ -27,6 +28,11 @@ pub struct GamePlugin;
 impl Plugin for GamePlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<GameState>()
+            .insert_resource(ActiveCampaign::default())
+            .insert_resource(PendingLaunch::default())
+            .insert_resource(CityState::default())
+            .insert_resource(SessionSaveCache::default())
+            .insert_resource(crate::ui::title::TitleScreenState::default())
             .insert_resource(ScreenColorMask::default())
             .insert_resource(EventFlags::default())
             .insert_resource(ActiveEvents::default())
@@ -39,7 +45,10 @@ impl Plugin for GamePlugin {
             .insert_resource(crate::systems::telemetry_fx::TelemetryPulseQueue::default())
             .insert_resource(Time::<Fixed>::from_hz(config::TARGET_FPS as f64))
             .insert_resource(crate::resources::MapTransition::default())
+            .insert_resource(crate::resources::MapOverrideCache::default())
+            .insert_resource(crate::systems::map_editor::MapEditorState::default())
             .insert_resource(crate::components::FocusCache::default())
+            .insert_resource(crate::maps::LastTriggerTile::default())
             .insert_resource(crate::maps::CurrentMapScript::default())
             .insert_resource(crate::systems::inventory::InventoryActionQueue::default())
             .insert_resource(crate::ui::input::UiActionQueue::default())
@@ -48,6 +57,7 @@ impl Plugin for GamePlugin {
             .insert_resource(crate::ui::console::UnifiedLog::default())
             .insert_resource(crate::ui::context_dock::ContextDockState::default())
             .insert_resource(crate::ui::inventory::InventoryModalState::default())
+            .insert_resource(crate::ui::map_overlay::MapOverlayState::default())
             .add_systems(
                 Startup,
                 (
@@ -68,10 +78,11 @@ impl Plugin for GamePlugin {
             .add_systems(
                 Update,
                 (
+                    crate::ui::title::title_screen_system,
+                    crate::ui::title::title_patrol_animation_system,
+                    crate::ui::layout::sync_gameplay_ui_visibility_system,
+                    crate::systems::save_load_system::save_load_hotkey_system,
                     crate::systems::inventory::inventory_system,
-                    crate::systems::save_load_system::restore_loaded_data_system,
-                    crate::systems::save_load_system::save_game_system,
-                    crate::systems::save_load_system::load_game_system,
                     crate::systems::tile_animation::tile_animation_system,
                     crate::systems::focus_system::focus_detection_system,
                     crate::systems::focus_highlight::focus_highlight_system,
@@ -79,11 +90,17 @@ impl Plugin for GamePlugin {
                     update_map_tiles_system,
                 ),
             )
+            .add_systems(
+                Update,
+                crate::systems::npc_patrol::npc_patrol_system.run_if(in_state(GameState::Exploring)),
+            )
             .add_systems(PostUpdate, crate::ui::update_camera_viewport)
             .add_systems(
                 Update,
                 (
                     crate::systems::collision::player_collision_system,
+                    crate::systems::map_editor::map_editor_exclusive_system,
+                    crate::systems::map_renderer::sync_tile_window_system,
                     crate::systems::visibility::process_map_visibility_system,
                     crate::systems::visibility::npc_line_of_sight_system,
                     crate::systems::npc_sprite::update_npc_sprite_system,
@@ -113,10 +130,10 @@ impl Plugin for GamePlugin {
                     crate::ui::status::status_update_system,
                     crate::ui::status::focus_dock_update_system,
                     crate::ui::context_dock::sync_context_tab_on_state_system,
-                    crate::ui::context_dock::dialogue_text_input_system,
                     crate::ui::context_dock::context_dock_render_system,
                     crate::ui::inventory::inventory_ui_system,
                     crate::ui::help::help_ui_system,
+                    crate::ui::map_overlay::map_overlay_system,
                     crate::ui::input::input_ui_system,
                 ),
             )

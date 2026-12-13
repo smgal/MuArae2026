@@ -2,10 +2,10 @@
 //! SF 추리 데모 연동: 폐압 ΔP 10칸 게이지, 대기압/외부 시계, 손에 든 도구별 동적 [A] 버튼 라벨
 
 use crate::components::{FocusCache, FocusType, Inventory, Player, PlayerParameter};
-use crate::core::game_state::GameState;
-use crate::resources::item_registry::demo_items;
+use crate::core::game_state::{ActiveCampaign, GameState};
+use crate::resources::item_registry::{city_items, demo_items};
 use crate::resources::{
-    BookReaderState, DialogueState, EquippedItem, ItemRegistry, MapData, MysteryState,
+    BookReaderState, CityState, DialogueState, EquippedItem, ItemRegistry, MapData, MysteryState,
     ScreenColorMask,
 };
 use bevy::prelude::*;
@@ -46,7 +46,13 @@ pub struct PrimaryActionBtn;
 #[derive(Component)]
 pub struct PrimaryActionText;
 
-fn map_display_name(map_data: &MapData) -> String {
+fn map_display_name(map_data: &MapData, player_tile: Option<(u32, u32)>) -> String {
+    if let Some((tx, ty)) = player_tile {
+        let zoned = map_data.location_name_at(tx, ty);
+        if !zoned.is_empty() {
+            return zoned.to_string();
+        }
+    }
     if !map_data.location_name.is_empty() {
         return map_data.location_name.clone();
     }
@@ -62,9 +68,15 @@ fn map_display_name(map_data: &MapData) -> String {
 /// 상태 바([L1]) 및 푸터([R5]) 업데이트 시스템
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn status_update_system(
-    mut player_query: Query<(&Player, &mut PlayerParameter)>,
+    mut player_query: Query<(
+        &Player,
+        &mut PlayerParameter,
+        Option<&crate::components::TilePosition>,
+    )>,
+    campaign: Res<ActiveCampaign>,
     map_data: Res<MapData>,
     mystery: Res<MysteryState>,
+    city: Res<CityState>,
     screen_color: Res<ScreenColorMask>,
     mut name_query: Query<
         &mut Text,
@@ -92,17 +104,41 @@ pub fn status_update_system(
     >,
     mut seg_query: Query<(&HpSegment, &mut BackgroundColor)>,
 ) {
-    let Some((player, mut params)) = player_query.iter_mut().next() else {
+    let Some((player, mut params, tile_pos)) = player_query.iter_mut().next() else {
         return;
     };
 
-    // PlayerParameter.hp를 폐압 ΔP 잔량(%)과 동기화 (가방 모달에서도 일관 표시)
-    let lung_pct = mystery.lung_pressure.round().clamp(0.0, 100.0) as i32;
-    if params.hp != lung_pct {
-        params.hp = lung_pct;
+    let (gauge_pct, hp_str, footer_str) = match *campaign {
+        ActiveCampaign::DemoResidualPressure => {
+            let lung_pct = mystery.lung_pressure.round().clamp(0.0, 100.0) as i32;
+            (
+                lung_pct,
+                format!("잔압 {:>3}%", lung_pct),
+                format!(
+                    "대기 {:>2.0}bar · {}",
+                    mystery.ambient_pressure,
+                    mystery.formatted_clock()
+                ),
+            )
+        }
+        ActiveCampaign::MainCity => {
+            let sync_pct = city.neural_sync.round().clamp(0.0, 100.0) as i32;
+            if params.gold != city.credits as i32 {
+                params.gold = city.credits as i32;
+            }
+            (
+                sync_pct,
+                format!("신경 {:>3}%", sync_pct),
+                format!("{} Cr · {}", city.credits, city.formatted_clock()),
+            )
+        }
+    };
+
+    if params.hp != gauge_pct {
+        params.hp = gauge_pct;
     }
 
-    let loc = map_display_name(&map_data);
+    let loc = map_display_name(&map_data, tile_pos.map(|tp| (tp.x, tp.y)));
     let header_str = format!("{} · {}", player.name, loc);
     for mut text in name_query.iter_mut() {
         if text.0 != header_str {
@@ -110,29 +146,23 @@ pub fn status_update_system(
         }
     }
 
-    let hp_str = format!("잔압 {:>3}%", lung_pct);
     for mut text in hp_query.iter_mut() {
         if text.0 != hp_str {
             text.0 = hp_str.clone();
         }
     }
 
-    let footer_str = format!(
-        "대기 {:>2.0}bar · {}",
-        mystery.ambient_pressure,
-        mystery.formatted_clock()
-    );
     for mut text in footer_query.iter_mut() {
         if text.0 != footer_str {
             text.0 = footer_str.clone();
         }
     }
 
-    let filled = ((lung_pct as f32 / 100.0) * 10.0).round() as usize;
+    let filled = ((gauge_pct as f32 / 100.0) * 10.0).round() as usize;
     let pal = &screen_color.palette;
     for (seg, mut bg) in seg_query.iter_mut() {
         bg.0 = if seg.0 < filled {
-            if lung_pct <= 25 {
+            if gauge_pct <= 25 {
                 pal.focus_accent
             } else {
                 pal.primary
@@ -192,8 +222,16 @@ pub fn focus_dock_update_system(
     let pal = &screen_color.palette;
 
     // 장착 인덱스 범위 보정 및 현재 손에 든 물건 정보 조회
+    // 주의: 범위를 벗어났을 때만 ResMut 역참조를 수행해 매 프레임 Changed<EquippedItem> 오염(깜박임)을 방지한다.
     let held_item = if let Some(inv) = inv_query.iter().next() {
-        equipped.clamp_to(inv.items.len());
+        let needs_clamp = match (inv.items.len(), equipped.index) {
+            (0, Some(_)) => true,
+            (len, Some(idx)) if idx >= len => true,
+            _ => false,
+        };
+        if needs_clamp {
+            equipped.clamp_to(inv.items.len());
+        }
         equipped
             .index
             .and_then(|idx| inv.items.get(idx))
@@ -223,7 +261,7 @@ pub fn focus_dock_update_system(
     let (summary, primary_label, active_mode) = match state.get() {
         GameState::Dialogue => (
             format!("> 대화 중: {}", dialogue.npc_name),
-            "[Enter] 질문 보내기".to_string(),
+            "[Esc] 대화 마치기".to_string(),
             Some(FocusType::Talk),
         ),
         GameState::BookReader => {
@@ -260,6 +298,15 @@ pub fn focus_dock_update_system(
                     demo_items::ARCHIVE_KEYCARD => Some("키카드 사용"),
                     demo_items::VALVE_WRENCH => Some("렌치 조작"),
                     demo_items::SNAPSHOT_CORE => Some("코어 접속"),
+                    city_items::PHASE_TERMINAL => Some("회선 접속"),
+                    city_items::EMP_DISRUPTOR => Some("전자 교란"),
+                    city_items::KANG_IMPRINT => Some("잔향 해독"),
+                    city_items::GOV_PASS => Some("통행증 인증"),
+                    city_items::HOSTEL_PASS => Some("카드 인증"),
+                    city_items::BOILER_KEY => Some("열쇠 사용"),
+                    city_items::THIRD_SEAL => Some("제3인장 입력"),
+                    city_items::AUDIT_SEAL_CODE => Some("봉인 집행"),
+                    city_items::NERVE_ANTIDOTE => Some("봉인 해제"),
                     _ => Some("도구 사용"),
                 },
                 _ => None,
@@ -281,14 +328,15 @@ pub fn focus_dock_update_system(
                     (format!("> 포커스: {}", tname), act, active)
                 }
                 FocusType::Talk => {
-                    let act =
-                        if matches!(held_item.as_ref().map(|x| x.0), Some(demo_items::BAROMETER))
-                            && focus_cache.manual_mode != Some(FocusType::Talk)
-                        {
+                    let act = match (held_item.as_ref().map(|x| x.0), focus_cache.manual_mode) {
+                        (Some(demo_items::BAROMETER), m) if m != Some(FocusType::Talk) => {
                             format!("[A] 기압 측정: {}", tname)
-                        } else {
-                            format!("[A] {} 대화", tname)
-                        };
+                        }
+                        (Some(city_items::EMP_DISRUPTOR), m) if m != Some(FocusType::Talk) => {
+                            format!("[A] 전자 교란: {}", tname)
+                        }
+                        _ => format!("[A] {} 대화", tname),
+                    };
                     (format!("> 대상: {}", tname), act, active)
                 }
                 FocusType::Open => {

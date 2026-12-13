@@ -63,34 +63,35 @@ impl MapScript for EmptyMapScript {
     fn on_event(&mut self, _world: &mut World, _event_type: EventType, _event_id: i32) {}
 }
 
+pub mod city;
 pub mod demo;
 pub mod map01;
 pub mod map02;
 pub mod map03;
 
-/// Startup 전용 시스템: SF 추리 데모 『잔압 04: 숨의 감속』 Map 1 로드
+/// 현재 캠페인과 맵 ID에 맞는 스크립트 생성
+pub fn create_script_for_campaign(
+    campaign: crate::core::game_state::ActiveCampaign,
+    map_id: u32,
+) -> Box<dyn MapScript> {
+    match campaign {
+        crate::core::game_state::ActiveCampaign::MainCity => city::create_city_script(map_id),
+        crate::core::game_state::ActiveCampaign::DemoResidualPressure => {
+            demo::create_demo_script(map_id)
+        }
+    }
+}
+
+/// Startup 전용 시스템: 초기 월드(백야항 Map 100)를 준비한 채 타이틀 화면으로 진입
 pub fn setup_initial_map_exclusive(world: &mut World) {
     let mut map_data = crate::resources::MapData::default();
-    map_data.map_id = 1;
+    map_data.map_id = 100;
     world.insert_resource(map_data);
 
-    let mut script = demo::create_demo_script(1);
+    let mut script = city::create_city_script(100);
     script.on_load(world);
+    crate::resources::map_overrides::apply_overrides_to_world(world);
     world.insert_resource(CurrentMapScript(script));
-
-    if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
-        action_log.add_monolog_message(
-            "=== 『잔압 04: 숨의 감속』 — 제4 기압구역 야간 순찰 (03:25) ===".to_string(),
-        );
-        action_log.add_monolog_message(
-            "03:40 정기 실험을 앞둔 수석 공학자 {베른}의 부탁으로 구역 {순찰}에 나섰다. 먼저 북서쪽 해부실의 {베른} 박사와 남서쪽 휴게실의 {엘렌}을 만나 보자."
-                .to_string(),
-        );
-        action_log.add_monolog_message(
-            "[방향키] 이동 · [Q/S/W] 탐색 · [A] 실행 · [Z] 도구 전환 (수첩/기압계/거울) · [F1] 도움말"
-                .to_string(),
-        );
-    }
 }
 
 /// 현재 플레이어가 손에 든 아이템의 ID를 반환하는 헬퍼
@@ -116,11 +117,12 @@ fn open_book_for_item(world: &mut World, item_id: u32, enter_book_state: bool) {
     use crate::ui::context_dock::{ContextDockState, ContextTab};
 
     let mystery_snap = world.resource::<MysteryState>().clone();
+    let city_snap = world.resource::<crate::resources::CityState>().clone();
     let flags_snap = world.resource::<EventFlags>().flags.clone();
     let flags_tmp = EventFlags { flags: flags_snap };
     {
         let mut br = world.resource_mut::<BookReaderState>();
-        br.open_item(item_id, &mystery_snap, &flags_tmp);
+        br.open_item_with_city(item_id, &mystery_snap, &city_snap, &flags_tmp);
     }
     let first_lines = world.resource::<BookReaderState>().current_lines().to_vec();
     {
@@ -149,36 +151,206 @@ fn open_book_for_item(world: &mut World, item_id: u32, enter_book_state: bool) {
     }
 }
 
-/// 데모 전체 상태 초기화 후 Map 1 재시작
+/// 공통 로그 초기화 헬퍼
+fn clear_all_logs(world: &mut World) {
+    use crate::ui::console::{ActionLog, ConsoleLog, UnifiedLog};
+    world.resource_mut::<ConsoleLog>().clear();
+    world.resource_mut::<ActionLog>().clear();
+    let mut u = world.resource_mut::<UnifiedLog>();
+    u.data.clear();
+    u.last_action_total = 0;
+    u.last_console_total = 0;
+}
+
+/// 본편 도시 캠페인 『백야항』 새 게임 시작
+fn start_new_city_exclusive(world: &mut World) {
+    use crate::components::{Inventory, Item, Player};
+    use crate::core::game_state::{ActiveCampaign, GameState};
+    use crate::resources::item_registry::city_items;
+    use crate::resources::{
+        CityState, DialogueState, EquippedItem, EventFlags, MapTransition, TimeEvents,
+    };
+    use crate::ui::context_dock::{ContextDockState, ContextTab};
+
+    *world.resource_mut::<ActiveCampaign>() = ActiveCampaign::MainCity;
+    world.resource_mut::<CityState>().reset();
+    world.resource_mut::<EventFlags>().flags.clear();
+    world.resource_mut::<DialogueState>().reset_for_city();
+    world.resource_mut::<EquippedItem>().index = Some(1); // 위상 접선기 기본 장착
+    world.resource_mut::<TimeEvents>().events.clear();
+    clear_all_logs(world);
+
+    let mut pq = world.query::<(&mut Player, &mut Inventory)>();
+    if let Some((mut player, mut inv)) = pq.iter_mut(world).next() {
+        player.name = "서진".to_string();
+        inv.items.clear();
+        inv.add_item(Item::new(city_items::CITY_NOTEBOOK, 0, 0));
+        inv.add_item(Item::new(city_items::PHASE_TERMINAL, 0, 0));
+    }
+
+    world
+        .resource_mut::<NextState<GameState>>()
+        .set(GameState::Exploring);
+    {
+        let mut dock = world.resource_mut::<ContextDockState>();
+        dock.active_tab = ContextTab::HeldItems;
+        dock.dirty = true;
+    }
+
+    world
+        .resource_mut::<MapTransition>()
+        .schedule(100, Some(city::overworld::coords::START_SPAWN));
+    execute_pending_map_transition(world);
+
+    if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+        action_log.add_monolog_message(
+            "=== 『백야항 — 단색의 주사선』 (21:40 · 심리스 시가지) ===".to_string(),
+        );
+        action_log.add_monolog_message(
+            "타 버린 신경을 안고 하층 부두를 떠돌던 내게 낯선 제안이 날아들었다. 바로 앞 술집 '녹슨 닻'의 문을 [A]로 열고 들어가 안쪽 부스의 {유리}를 만나 보자."
+                .to_string(),
+        );
+        action_log.add_monolog_message(
+            "[방향키] 이동 · [A] 문 열기/실행 · [Q/S/W] 탐색 · [Z] 도구 · 대로 슬라이드워크(≫/∧) 고속 이동 · [F5] 저장"
+                .to_string(),
+        );
+    }
+}
+
+/// 저장된 기록 불러오기 ('이어 하기')
+fn continue_saved_game_exclusive(world: &mut World) {
+    use crate::components::{Direction, Inventory, Item, Player};
+    use crate::core::game_state::{ActiveCampaign, GameState};
+    use crate::resources::save_data::SessionSaveCache;
+    use crate::resources::{
+        CityState, DialogueState, EquippedItem, EventFlags, MapTransition, TimeEvents,
+    };
+    use crate::systems::save_load_system::load_persisted_save;
+    use crate::ui::context_dock::{ContextDockState, ContextTab};
+
+    let Some(save) = load_persisted_save(world.get_resource::<SessionSaveCache>()) else {
+        if let Some(mut console) = world.get_resource_mut::<crate::ui::console::ConsoleLog>() {
+            console.add_event_message("> 불러올 저장 기록이 없습니다.".to_string());
+        }
+        return;
+    };
+
+    *world.resource_mut::<ActiveCampaign>() = save.campaign;
+    *world.resource_mut::<CityState>() = save.city_state.clone();
+    world.resource_mut::<EventFlags>().flags = save.event_flags.flags.clone();
+    world.resource_mut::<EquippedItem>().index = save.equipped_index;
+    world.resource_mut::<TimeEvents>().events.clear();
+    clear_all_logs(world);
+
+    {
+        let mut dlg = world.resource_mut::<DialogueState>();
+        match save.campaign {
+            ActiveCampaign::MainCity => dlg.reset_for_city(),
+            ActiveCampaign::DemoResidualPressure => dlg.reset_for_demo(),
+        }
+        if !save.discovered_keywords.is_empty() {
+            dlg.discovered_keywords = save.discovered_keywords.clone();
+        }
+    }
+
+    let mut pq = world.query::<(&mut Player, &mut Inventory, &mut Direction)>();
+    if let Some((mut player, mut inv, mut dir)) = pq.iter_mut(world).next() {
+        if !save.player.name.is_empty() {
+            player.name = save.player.name.clone();
+        }
+        inv.items = save
+            .inventory
+            .items
+            .iter()
+            .cloned()
+            .map(Item::from)
+            .collect();
+        *dir = save.player.direction_to_enum();
+    }
+
+    world
+        .resource_mut::<NextState<GameState>>()
+        .set(GameState::Exploring);
+    {
+        let mut dock = world.resource_mut::<ContextDockState>();
+        dock.active_tab = ContextTab::HeldItems;
+        dock.dirty = true;
+    }
+
+    world
+        .resource_mut::<MapTransition>()
+        .schedule(save.map_id, Some((save.player.tile_x, save.player.tile_y)));
+    execute_pending_map_transition(world);
+
+    if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+        action_log.add_monolog_message(format!(
+            "=== [이어 하기] {} 에서 여정을 재개한다 ===",
+            save.location_name
+        ));
+    }
+}
+
+/// 현재 진행 저장 (`[F5]` 또는 도움말 모달 저장 버튼)
+fn quick_save_exclusive(world: &mut World) {
+    use crate::systems::save_load_system::{capture_save_from_world, persist_save_data};
+    if let Some(data) = capture_save_from_world(world) {
+        match persist_save_data(world, data) {
+            Ok(loc) => {
+                if let Some(mut console) =
+                    world.get_resource_mut::<crate::ui::console::ConsoleLog>()
+                {
+                    console.add_event_message(format!(
+                        "> [저장 완료] {} — 타이틀의 '이어 하기'에서 재개할 수 있습니다.",
+                        loc
+                    ));
+                }
+            }
+            Err(err) => {
+                if let Some(mut console) =
+                    world.get_resource_mut::<crate::ui::console::ConsoleLog>()
+                {
+                    console.add_event_message(format!("> [저장 실패] {}", err));
+                }
+            }
+        }
+    }
+}
+
+/// 타이틀 화면으로 복귀
+fn return_to_title_exclusive(world: &mut World) {
+    use crate::core::game_state::GameState;
+    world.resource_mut::<crate::resources::DialogueState>().close();
+    world
+        .resource_mut::<NextState<GameState>>()
+        .set(GameState::TitleScreen);
+    if let Some(mut ts) = world.get_resource_mut::<crate::ui::title::TitleScreenState>() {
+        ts.dirty = true;
+        ts.notice = None;
+    }
+}
+
+/// 데모 「잔압 04: 숨의 감속」 시작 / 재시작
 fn restart_demo_exclusive(world: &mut World) {
     use crate::components::{Inventory, Item, Player};
-    use crate::core::game_state::GameState;
+    use crate::core::game_state::{ActiveCampaign, GameState};
     use crate::resources::item_registry::demo_items;
     use crate::resources::{
         DialogueState, EquippedItem, EventFlags, MapTransition, MysteryState, TimeEvents,
     };
-    use crate::ui::console::{ActionLog, ConsoleLog, UnifiedLog};
     use crate::ui::context_dock::{ContextDockState, ContextTab};
 
+    *world.resource_mut::<ActiveCampaign>() = ActiveCampaign::DemoResidualPressure;
     world.resource_mut::<MysteryState>().reset();
     world.resource_mut::<EventFlags>().flags.clear();
     world.resource_mut::<DialogueState>().reset_for_demo();
     world.resource_mut::<EquippedItem>().index = None;
     world.resource_mut::<TimeEvents>().events.clear();
+    clear_all_logs(world);
 
-    // 로그 리셋
-    world.resource_mut::<ConsoleLog>().clear();
-    world.resource_mut::<ActionLog>().clear();
-    {
-        let mut u = world.resource_mut::<UnifiedLog>();
-        u.data.clear();
-        u.last_action_total = 0;
-        u.last_console_total = 0;
-    }
-
-    // 인벤토리 초기 장비 복원
-    let mut inv_q = world.query_filtered::<&mut Inventory, With<Player>>();
-    if let Some(mut inv) = inv_q.iter_mut(world).next() {
+    // 인벤토리 및 주인공 이름('카일') 복원
+    let mut pq = world.query::<(&mut Player, &mut Inventory)>();
+    if let Some((mut player, mut inv)) = pq.iter_mut(world).next() {
+        player.name = "카일".to_string();
         inv.items.clear();
         inv.add_item(Item::new(demo_items::CASE_DOSSIER, 0, 0));
         inv.add_item(Item::new(demo_items::BAROMETER, 0, 0));
@@ -199,10 +371,14 @@ fn restart_demo_exclusive(world: &mut World) {
 
     if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
         action_log.add_monolog_message(
-            "=== 03:25 — 제4 기압구역 야간 순찰을 처음부터 다시 시작한다 ===".to_string(),
+            "=== 『잔압 04: 숨의 감속』 — 제4 기압구역 야간 순찰 (03:25) ===".to_string(),
         );
         action_log.add_monolog_message(
-            "북서쪽 해부실의 {베른} 박사와 남서쪽 휴게실의 {엘렌}을 만나 구역 상태를 점검하자."
+            "03:40 정기 실험을 앞둔 수석 공학자 {베른}의 부탁으로 구역 {순찰}에 나섰다. 먼저 북서쪽 해부실의 {베른} 박사와 남서쪽 휴게실의 {엘렌}을 만나 보자."
+                .to_string(),
+        );
+        action_log.add_monolog_message(
+            "[방향키] 이동 · [Q/S/W] 탐색 · [A] 실행 · [Z] 도구 전환 (수첩/기압계/거울) · [F1] 도움말/타이틀"
                 .to_string(),
         );
     }
@@ -216,7 +392,7 @@ pub fn execute_pending_map_transition(world: &mut World) {
     use crate::core::config::{TILE_HEIGHT, TILE_WIDTH};
     use crate::resources::tile_sheet::TileSheet;
     use crate::resources::{MapData, MapTransition, ScreenColorMask, TimeEvents};
-    use crate::systems::map_renderer::{render_map_tiles, spawn_npcs};
+    use crate::systems::map_renderer::{render_map_tiles_around, spawn_npcs};
 
     let (target_map_id, target_pos) = {
         let mut tr = world.resource_mut::<MapTransition>();
@@ -233,7 +409,15 @@ pub fn execute_pending_map_transition(world: &mut World) {
 
     // 2. 기존 맵 타일·그림자·NPC·포커스 엔티티 정리
     let to_despawn: Vec<Entity> = world
-        .query_filtered::<Entity, Or<(With<MapEntity>, With<FocusTarget>, With<FocusHighlight>)>>()
+        .query_filtered::<
+            Entity,
+            Or<(
+                With<MapEntity>,
+                With<FocusTarget>,
+                With<FocusHighlight>,
+                With<crate::systems::shadow::Shadow>,
+            )>,
+        >()
         .iter(world)
         .collect();
     for entity in to_despawn {
@@ -243,7 +427,9 @@ pub fn execute_pending_map_transition(world: &mut World) {
     // 3. 포커스·트리거·시간 이벤트 리셋
     world.resource_mut::<FocusCache>().clear_manual();
     world.resource_mut::<FocusCache>().last_player_tile = None;
-    world.resource_mut::<LastTriggerTile>().0 = None;
+    world
+        .get_resource_or_insert_with(LastTriggerTile::default)
+        .0 = None;
     world.resource_mut::<TimeEvents>().events.clear();
 
     // 4. 새 MapData 및 새 MapScript 로드
@@ -253,35 +439,50 @@ pub fn execute_pending_map_transition(world: &mut World) {
         md.map_id = target_map_id;
     }
 
-    let mut new_script = demo::create_demo_script(target_map_id);
+    let campaign = *world.resource::<crate::core::game_state::ActiveCampaign>();
+    let mut new_script = create_script_for_campaign(campaign, target_map_id);
     new_script.on_load(world);
+    let override_count = crate::resources::map_overrides::apply_overrides_to_world(world);
+    if override_count > 0 {
+        eprintln!(
+            "[MapOverrides] 맵 {} 사용자 편집 타일 {}개 적용 완료",
+            target_map_id, override_count
+        );
+    }
     world.insert_resource(CurrentMapScript(new_script));
 
-    // 5. 새 맵 타일 & NPC 스폰 (World Commands 직접 실행)
+    // 5. 새 맵 타일 & NPC 스폰 (대규모 맵은 목표 좌표 기준 31×25 윈도우 스폰)
     let map_snapshot = world.resource::<MapData>().clone();
     let color_mask = world.resource::<ScreenColorMask>().color;
     let tile_sheet_clone = world.get_resource::<TileSheet>().cloned();
+
+    let safe_target = target_pos.filter(|&(x, y)| {
+        map_snapshot
+            .get_tile(x, y)
+            .is_some_and(crate::core::tiles::is_moveable_tile)
+    });
+    let (tx, ty) = safe_target
+        .or(map_snapshot.spawn_pos)
+        .unwrap_or((map_snapshot.width / 2, map_snapshot.height / 2));
 
     // Images를 불변 참조하면서 spawn하기 위해 CommandQueue 사용
     let mut queue = bevy::ecs::world::CommandQueue::default();
     {
         let images = world.resource::<Assets<Image>>();
         let mut commands = Commands::new(&mut queue, world);
-        render_map_tiles(
+        render_map_tiles_around(
             &mut commands,
             &map_snapshot,
             tile_sheet_clone.as_ref(),
             images,
             color_mask,
+            Some((tx, ty)),
         );
         spawn_npcs(&mut commands, &map_snapshot);
     }
     queue.apply(world);
 
     // 6. 플레이어 위치 이동 + 카메라 즉시 스냅
-    let (tx, ty) = target_pos
-        .or(map_snapshot.spawn_pos)
-        .unwrap_or((map_snapshot.width / 2, map_snapshot.height / 2));
     let world_x = tx as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
     let world_y = (map_snapshot.height - ty - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
 
@@ -300,7 +501,18 @@ pub fn execute_pending_map_transition(world: &mut World) {
     }
 
     // 마지막 트리거 타일 기록 (진입 즉시 출발 포탈이 재발동되는 루프 방지)
-    world.resource_mut::<LastTriggerTile>().0 = Some((tx, ty));
+    world
+        .get_resource_or_insert_with(LastTriggerTile::default)
+        .0 = Some((tx, ty));
+
+    // 본편 도시 모드에서는 맵 전환 시 자동 체크포인트 저장 (타이틀 '이어 하기' 신뢰성 확보)
+    let is_city = *world.resource::<crate::core::game_state::ActiveCampaign>()
+        == crate::core::game_state::ActiveCampaign::MainCity;
+    if is_city {
+        if let Some(snap) = crate::systems::save_load_system::capture_save_from_world(world) {
+            let _ = crate::systems::save_load_system::persist_save_data(world, snap);
+        }
+    }
 }
 
 /// 통합 입력·상태·맵 트리거 디스패치 시스템 (PreUpdate, Exclusive)
@@ -317,7 +529,44 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     use crate::ui::input::{ButtonAction, UiActionQueue};
     use crate::ui::inventory::InventoryModalState;
 
-    // 0. 보류 중인 데모 재시작 / 맵 전환 선처리
+    // 0. 타이틀 메뉴 / 빠른 저장 / 캠페인 전환 요청 선처리
+    let pending_req = world
+        .resource_mut::<crate::core::game_state::PendingLaunch>()
+        .request
+        .take();
+    if let Some(req) = pending_req {
+        use crate::core::game_state::LaunchRequest;
+        match req {
+            LaunchRequest::StartNewCity => {
+                start_new_city_exclusive(world);
+                return;
+            }
+            LaunchRequest::ContinueSaved => {
+                continue_saved_game_exclusive(world);
+                return;
+            }
+            LaunchRequest::StartDemo => {
+                restart_demo_exclusive(world);
+                return;
+            }
+            LaunchRequest::ReturnToTitle => {
+                return_to_title_exclusive(world);
+                return;
+            }
+            LaunchRequest::QuickSave => {
+                quick_save_exclusive(world);
+                return;
+            }
+        }
+    }
+
+    let current_state = *world.resource::<State<GameState>>().get();
+    if current_state == GameState::TitleScreen {
+        world.resource_mut::<UiActionQueue>().actions.clear();
+        return;
+    }
+
+    // 0-b. 보류 중인 데모 재시작 / 맵 전환 선처리
     if world.resource::<MysteryState>().pending_restart {
         world.resource_mut::<MysteryState>().pending_restart = false;
         restart_demo_exclusive(world);
@@ -331,8 +580,6 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         execute_pending_map_transition(world);
         return;
     }
-
-    let current_state = *world.resource::<State<GameState>>().get();
 
     // 1. UI 버튼 클릭 큐 소비
     let ui_actions: Vec<ButtonAction> = world
@@ -394,13 +641,14 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     let mut act_primary = false;
     let mut act_cycle_focus: isize = 0;
     let mut act_cycle_equip: isize = 0;
-    let mut act_dialogue_submit = false;
     let mut act_dialogue_present = false;
     let mut act_dialogue_close = false;
     let mut act_book_prev = false;
     let mut act_book_next = false;
     let mut act_book_close = false;
     let mut act_restart = false;
+    let mut act_quick_save = false;
+    let mut act_return_title = false;
 
     for action in ui_actions {
         match action {
@@ -430,9 +678,17 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             }
             ButtonAction::SwitchContextTab(tab) => {
                 if tab == ContextTab::Book {
+                    let default_book = match *world.resource::<crate::core::game_state::ActiveCampaign>() {
+                        crate::core::game_state::ActiveCampaign::MainCity => {
+                            crate::resources::item_registry::city_items::CITY_NOTEBOOK
+                        }
+                        crate::core::game_state::ActiveCampaign::DemoResidualPressure => {
+                            crate::resources::item_registry::demo_items::CASE_DOSSIER
+                        }
+                    };
                     let target_book = get_equipped_item_id(world)
                         .filter(|&id| world.resource::<ItemRegistry>().is_book(id))
-                        .unwrap_or(crate::resources::item_registry::demo_items::CASE_DOSSIER);
+                        .unwrap_or(default_book);
                     open_book_for_item(world, target_book, false);
                 }
                 let mut dock = world.resource_mut::<ContextDockState>();
@@ -450,12 +706,13 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                 }
             }
             ButtonAction::DialoguePresentEquipped => act_dialogue_present = true,
-            ButtonAction::DialogueSubmit => act_dialogue_submit = true,
             ButtonAction::DialogueClose => act_dialogue_close = true,
             ButtonAction::BookPrevPage => act_book_prev = true,
             ButtonAction::BookNextPage => act_book_next = true,
             ButtonAction::BookClose => act_book_close = true,
             ButtonAction::RestartDemo => act_restart = true,
+            ButtonAction::QuickSave => act_quick_save = true,
+            ButtonAction::ReturnToTitle => act_return_title = true,
             ButtonAction::InventorySelect(idx) => {
                 let mut ms = world.resource_mut::<InventoryModalState>();
                 ms.selected_index = idx;
@@ -481,6 +738,14 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
 
     if act_restart {
         restart_demo_exclusive(world);
+        return;
+    }
+    if act_quick_save {
+        quick_save_exclusive(world);
+        return;
+    }
+    if act_return_title {
+        return_to_title_exclusive(world);
         return;
     }
 
@@ -548,7 +813,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
 
     // ==================== DIALOGUE 상태 처리 ====================
     if current_state == GameState::Dialogue {
-        if key_esc || act_dialogue_close {
+        if key_esc || act_dialogue_close || act_primary {
             world.resource_mut::<DialogueState>().close();
             world
                 .resource_mut::<NextState<GameState>>()
@@ -609,15 +874,6 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                 world.resource_mut::<ContextDockState>().dirty = true;
             }
             return;
-        }
-
-        if act_dialogue_submit || act_primary {
-            let mut dlg = world.resource_mut::<DialogueState>();
-            let text = dlg.input_text.trim().to_string();
-            if !text.is_empty() {
-                dlg.pending_submit = Some(text);
-                dlg.input_text.clear();
-            }
         }
 
         let submitted = world.resource_mut::<DialogueState>().pending_submit.take();
@@ -776,9 +1032,19 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             .0;
         if last_pos != Some((px, py)) {
             if last_pos.is_some() {
-                if let Some(warn_msg) = world.resource_mut::<MysteryState>().on_player_step() {
-                    if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                        console.add_event_message(format!("> [주의] {}", warn_msg));
+                match *world.resource::<crate::core::game_state::ActiveCampaign>() {
+                    crate::core::game_state::ActiveCampaign::DemoResidualPressure => {
+                        if let Some(warn_msg) = world.resource_mut::<MysteryState>().on_player_step()
+                        {
+                            if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                                console.add_event_message(format!("> [주의] {}", warn_msg));
+                            }
+                        }
+                    }
+                    crate::core::game_state::ActiveCampaign::MainCity => {
+                        world
+                            .resource_mut::<crate::resources::CityState>()
+                            .on_player_step();
                     }
                 }
             }
@@ -822,9 +1088,10 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         let mut handled_by_tool = false;
         if let Some(item_id) = equipped_id {
             if is_tool && manual_mode != Some(FocusType::Talk) {
-                // NPC를 향한 경우: 청동 기압계만 직접 측정, 그 외 도구는 대화로 넘김
+                // NPC를 향한 경우: 데모 청동 기압계 / 본편 전자교란기만 직접 사용, 그 외 도구는 대화로 넘김
                 let try_tool = if ftype == FocusType::Talk {
                     item_id == crate::resources::item_registry::demo_items::BAROMETER
+                        || item_id == crate::resources::item_registry::city_items::EMP_DISRUPTOR
                 } else {
                     true
                 };
@@ -980,8 +1247,10 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         });
     }
 
-    // --- 최초 시간 가속(55 bar -> 2x) 도달 시 서스펜스 자각 로그 ---
-    let trigger_dilation_notice = {
+    // --- 최초 시간 가속(55 bar -> 2x) 도달 시 서스펜스 자각 로그 (데모 전용) ---
+    let is_demo = *world.resource::<crate::core::game_state::ActiveCampaign>()
+        == crate::core::game_state::ActiveCampaign::DemoResidualPressure;
+    let trigger_dilation_notice = if is_demo {
         let mut ms = world.resource_mut::<MysteryState>();
         if ms.ambient_pressure >= 55.0 && !ms.noticed_time_dilation {
             ms.noticed_time_dilation = true;
@@ -989,6 +1258,8 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         } else {
             false
         }
+    } else {
+        false
     };
     if trigger_dilation_notice {
         if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
@@ -1053,6 +1324,9 @@ pub fn load_map_data_common(
             pos: (*x, *y),
             char_type: *char_type,
             name: name.to_string(),
+            patrol_waypoints: Vec::new(),
+            patrol_interval: 0.0,
+            is_android: false,
         })
         .collect();
 
@@ -1063,6 +1337,7 @@ pub fn load_map_data_common(
         map_data.width = width as u32;
         map_data.height = height as u32;
         map_data.tile_labels.clear();
+        map_data.zones.clear();
     }
 }
 
@@ -1150,6 +1425,26 @@ pub fn char_to_tile_id(c: char) -> u32 {
         '─' => 194,  // 가로 기압 바닥 배관
         '★' => 195,  // 금박 작업대
         '│' => 196,  // 세로 기압 바닥 배관
+
+        // 2400 A.D. City Urban Tiles (Row 13: 234..251)
+        '＝' => 234, // 아스팔트 도로
+        '・' => 235, // 도시 보도 블록
+        '≫' => 236, // 가로 슬라이드워크
+        '∧' => 237, // 세로 슬라이드워크
+        '田' => 238, // 고층 빌딩 유리 외벽
+        '電' => 239, // 상업 구역 네온 간판 벽
+        '井' => 240, // 보안 철망 펜스
+        '昇' => 241, // 승강기 문
+        '回' => 242, // 승강기 / 로비 바닥
+        '☎' => 243, // 거리 정보 키오스크
+        '┳' => 244, // 술집/상점 카운터
+        '醫' => 245, // 신경 시술대
+        '機' => 246, // 대형 광선 서버 랙
+        '轨' => 247, // 지하철 선로 바닥
+        '網' => 248, // 하수 배수 격자 / 지하 맨홀
+        '燈' => 249, // 가로등 / 구역 표지등
+        '通' => 250, // 보안 검문 게이트 열림
+        '檢' => 251, // 보안 검문 게이트 닫힘
 
         _ => 0,
     }

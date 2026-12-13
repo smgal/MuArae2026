@@ -44,6 +44,26 @@ pub struct NPCSpawn {
     pub pos: (u32, u32),
     /// NPC 이름
     pub name: String,
+    /// 선택적 순찰 웨이포인트 목록 (비어 있으면 정지 NPC)
+    #[serde(default)]
+    pub patrol_waypoints: Vec<(u32, u32)>,
+    /// 순찰 한 걸음 간격(초)
+    #[serde(default)]
+    pub patrol_interval: f32,
+    /// 경비 안드로이드 여부
+    #[serde(default)]
+    pub is_android: bool,
+}
+
+/// 대규모 심리스 맵(256×256)에서 구역·건물 내부의 표시 이름 영역
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ZoneRect {
+    pub x0: u32,
+    pub y0: u32,
+    pub x1: u32,
+    pub y1: u32,
+    pub name: String,
+    pub district: String,
 }
 
 /// 맵 데이터
@@ -70,6 +90,9 @@ pub struct MapData {
     /// 특정 타일 좌표의 커스텀 포커스 표시 이름
     #[serde(skip)]
     pub tile_labels: std::collections::HashMap<(u32, u32), String>,
+    /// 대규모 심리스 맵의 구역·건물별 이름 영역 (뒤에 추가된 세부 건물이 우선)
+    #[serde(skip)]
+    pub zones: Vec<ZoneRect>,
 }
 
 impl MapData {
@@ -87,7 +110,28 @@ impl MapData {
             events: Vec::new(),
             npcs: Vec::new(),
             tile_labels: std::collections::HashMap::new(),
+            zones: Vec::new(),
         }
+    }
+
+    /// 특정 좌표가 속한 가장 구체적인 위치 이름 조회 (없으면 맵 기본 `location_name`)
+    pub fn location_name_at(&self, x: u32, y: u32) -> &str {
+        for z in self.zones.iter().rev() {
+            if x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1 {
+                return &z.name;
+            }
+        }
+        &self.location_name
+    }
+
+    /// 특정 좌표가 속한 대구역 이름 조회
+    pub fn district_at(&self, x: u32, y: u32) -> Option<&str> {
+        for z in self.zones.iter().rev() {
+            if x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1 && !z.district.is_empty() {
+                return Some(&z.district);
+            }
+        }
+        None
     }
 
     /// 특정 좌표에 등록된 커스텀 포커스 라벨 조회
@@ -214,19 +258,51 @@ impl MapData {
             (new_sprite, screen_color, should_cast_shadow)
         };
 
+        // 타일 종류에 맞는 Z-Index 동기화 (벽=0.2 > 그림자=0.1 > 오브젝트=0.05 > 바닥=0.0)
+        let new_z = if tile_id < 18
+            || matches!(
+                tile_id,
+                crate::core::tiles::SF_HATCH_OPEN
+                    | crate::core::tiles::SF_PIPE_FLOOR_H
+                    | crate::core::tiles::SF_PIPE_FLOOR_V
+                    | crate::core::tiles::SF_AIRLOCK_OPEN
+                    | crate::core::tiles::CITY_ROAD
+                    | crate::core::tiles::CITY_SIDEWALK
+                    | crate::core::tiles::CITY_SLIDEWALK_H
+                    | crate::core::tiles::CITY_SLIDEWALK_V
+                    | crate::core::tiles::CITY_ELEVATOR_FLOOR
+                    | crate::core::tiles::CITY_SUBWAY_TRACK
+                    | crate::core::tiles::CITY_SEWER_GRATE
+                    | crate::core::tiles::CITY_GATE_OPEN
+            ) {
+            0.0
+        } else if (54..72).contains(&tile_id)
+            || (144..=148).contains(&tile_id)
+            || crate::core::tiles::is_sf_object_tile(tile_id)
+            || matches!(
+                tile_id,
+                crate::core::tiles::CITY_FENCE | crate::core::tiles::CITY_GATE_CLOSE
+            )
+        {
+            0.05
+        } else {
+            0.2
+        };
+
         // 이제 world를 mutable하게 빌려서 쿼리 실행
         let mut query = world.query_filtered::<
-            (Entity, &TilePosition, &mut Sprite),
+            (Entity, &TilePosition, &mut Sprite, &mut Transform),
             (With<MapEntity>, Without<Npc>),
         >();
 
         // Find the tile entity
         let tile_entity = {
             let mut found_entity = None;
-            for (entity, tile_pos, mut sprite) in query.iter_mut(world) {
+            for (entity, tile_pos, mut sprite, mut transform) in query.iter_mut(world) {
                 if tile_pos.x == x && tile_pos.y == y {
-                    // 미리 계산한 sprite로 교체
+                    // 미리 계산한 sprite 및 Z-index로 교체
                     *sprite = new_sprite.clone();
+                    transform.translation.z = new_z;
                     found_entity = Some(entity);
                     break;
                 }

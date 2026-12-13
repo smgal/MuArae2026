@@ -16,6 +16,12 @@ struct MapRenderState {
 /// 현재는 setup_map_system에서 한 번만 실행되므로 사용하지 않음
 /// 향후 동적 타일 업데이트를 위해 준비됨
 
+/// 대규모 맵(예: 256×256)에서 뷰포트 슬라이딩 윈도우 렌더링을 활성화하는 타일 수 임계치
+pub const WINDOWED_MAP_THRESHOLD: u32 = 2500;
+/// 슬라이딩 윈도우 반경 (31×25 = 최대 775개 타일 엔티티만 유지 -> 256×256에서도 60fps 보장)
+pub const TILE_WINDOW_HALF_X: i32 = 15;
+pub const TILE_WINDOW_HALF_Y: i32 = 12;
+
 /// 맵 데이터 로드 및 렌더링 초기화 시스템
 pub fn setup_map_system(
     mut commands: Commands,
@@ -43,13 +49,14 @@ pub fn setup_map_system(
         Transform::from_translation(Vec3::new(cam_x, cam_y, 1000.0)),
     ));
 
-    // 타일맵 렌더링 (텍스처 아틀라스 사용, 없으면 색상으로 폴백. 원본 g_colorMask 적용)
-    render_map_tiles(
+    // 타일맵 렌더링 (대규모 맵은 플레이어 주변 31×25 슬라이딩 윈도우만 스폰)
+    render_map_tiles_around(
         &mut commands,
         &map_data,
         tile_sheet.as_deref(),
         &images,
         screen_color.color,
+        Some((start_x, start_y)),
     );
 
     // 플레이어 스폰 (맵 데이터 로드 후 실행)
@@ -124,7 +131,7 @@ pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
 
 /// NPC 스폰 함수 (맵 데이터의 npcs 기준)
 pub fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
-    use crate::components::{Npc, NpcId, NpcSpriteAnimation, NpcTilePosition};
+    use crate::components::{Npc, NpcId, NpcPatrol, NpcSpriteAnimation, NpcTilePosition};
 
     for (idx, npc_data) in map_data.npcs.iter().enumerate() {
         let (tx, ty) = npc_data.pos;
@@ -138,12 +145,12 @@ pub fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
         let world_x = tx as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
         let world_y = (map_data.height - ty - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
 
-        commands.spawn((
+        let mut entity_cmds = commands.spawn((
             Npc {
                 name: npc_data.name.clone(),
                 char_type: npc_data.char_type,
             },
-            NpcId(idx as u32), // 원본 TalkData personalId = 배열 인덱스(0-based). map01: 0=빈이름, 1=도움맨1, 2=도움맨2
+            NpcId(idx as u32), // 원본 TalkData personalId = 배열 인덱스(0-based).
             NpcTilePosition { x: tx, y: ty },
             crate::components::TilePosition { x: tx, y: ty }, // Visibility system uses this
             NpcSpriteAnimation {
@@ -156,133 +163,249 @@ pub fn spawn_npcs(commands: &mut Commands, map_data: &MapData) {
             Transform::from_translation(Vec3::new(world_x, world_y, 0.5)), // NPCs remain visible above shadows (0.1)
             crate::components::MapEntity,
         ));
+
+        if npc_data.patrol_waypoints.len() >= 2 || npc_data.is_android {
+            let interval = if npc_data.patrol_interval > 0.0 {
+                npc_data.patrol_interval
+            } else if npc_data.is_android {
+                0.85
+            } else {
+                1.35
+            };
+            entity_cmds.insert(NpcPatrol {
+                waypoints: npc_data.patrol_waypoints.clone(),
+                current_target: 1.min(npc_data.patrol_waypoints.len().saturating_sub(1)),
+                step_interval: interval,
+                elapsed: (idx as f32) * 0.2,
+                stunned_secs: 0.0,
+                is_android: npc_data.is_android,
+            });
+        }
     }
     if !map_data.npcs.is_empty() {
         eprintln!("✅ NPC 스폰 완료: {}명", map_data.npcs.len());
     }
 }
 
-/// 타일맵 타일 렌더링
-/// TileSheet가 있으면 텍스처 아틀라스 사용, 없으면 색상 사각형으로 폴백.
-/// color_mask: 원본 g_colorMask (녹색/흰색/오렌지 등 단색 틴트)
-pub fn render_map_tiles(
+/// 단일 타일 엔티티 스폰 헬퍼 (전체 렌더 및 256×256 슬라이딩 윈도우 공용)
+#[allow(clippy::too_many_arguments)]
+fn spawn_single_tile(
+    commands: &mut Commands,
+    map_data: &MapData,
+    x: u32,
+    y: u32,
+    tile_id: u32,
+    tile_sheet: Option<&TileSheet>,
+    image_size: Option<Vec2>,
+    color_mask: Color,
+    initial_hidden: bool,
+) {
+    let world_x = x as f32 * TILE_WIDTH;
+    let world_y = (map_data.height - y - 1) as f32 * TILE_HEIGHT;
+
+    let sprite = if let (Some(ts), Some(img_size)) = (tile_sheet, image_size) {
+        if let Some(rect) = ts.get_tile_rect(tile_id, img_size) {
+            Sprite {
+                image: ts.image.clone(),
+                rect: Some(rect),
+                custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
+                color: color_mask,
+                ..default()
+            }
+        } else {
+            fallback_color_sprite(tile_id, color_mask)
+        }
+    } else {
+        fallback_color_sprite(tile_id, color_mask)
+    };
+
+    // Z-Index Sorting:
+    // Floor (0.0) < Objects (0.05) < Shadow (0.1) < Wall (0.2) < NPC (0.5) < Player (1.0)
+    let z_index = if tile_id < 18
+        || matches!(
+            tile_id,
+            crate::core::tiles::SF_HATCH_OPEN
+                | crate::core::tiles::SF_PIPE_FLOOR_H
+                | crate::core::tiles::SF_PIPE_FLOOR_V
+                | crate::core::tiles::SF_AIRLOCK_OPEN
+                | crate::core::tiles::CITY_ROAD
+                | crate::core::tiles::CITY_SIDEWALK
+                | crate::core::tiles::CITY_SLIDEWALK_H
+                | crate::core::tiles::CITY_SLIDEWALK_V
+                | crate::core::tiles::CITY_ELEVATOR_FLOOR
+                | crate::core::tiles::CITY_SUBWAY_TRACK
+                | crate::core::tiles::CITY_SEWER_GRATE
+                | crate::core::tiles::CITY_GATE_OPEN
+        ) {
+        0.0
+    } else if (54..72).contains(&tile_id)
+        || (144..=148).contains(&tile_id)
+        || crate::core::tiles::is_sf_object_tile(tile_id)
+        || matches!(
+            tile_id,
+            crate::core::tiles::CITY_FENCE | crate::core::tiles::CITY_GATE_CLOSE
+        )
+    {
+        0.05
+    } else {
+        0.2
+    };
+
+    let vis = if initial_hidden {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+
+    let mut entity_cmds = commands.spawn((
+        sprite,
+        Transform::from_translation(Vec3::new(
+            world_x + TILE_WIDTH / 2.0,
+            world_y + TILE_HEIGHT / 2.0,
+            z_index,
+        )),
+        vis,
+        crate::components::MapEntity,
+        crate::components::TilePosition { x, y },
+    ));
+
+    if crate::core::tiles::casts_shadow(tile_id) {
+        entity_cmds.insert(crate::systems::shadow::ShadowCaster {
+            shadow_entity: None,
+        });
+    }
+
+    if (21..=26).contains(&tile_id) {
+        let pattern = vec![21, 22, 23, 24, 25, 26];
+        let start_idx = pattern.iter().position(|&id| id == tile_id).unwrap_or(0);
+        entity_cmds.insert(crate::systems::tile_animation::TileAnimation {
+            pattern,
+            timer: Timer::from_seconds(0.2, TimerMode::Repeating),
+            current_idx: start_idx,
+        });
+    }
+}
+
+/// 타일맵 타일 렌더링 (소형 맵은 전체, 256×256 등 대형 맵은 `center` 주변 31×25 슬라이딩 윈도우만 스폰)
+pub fn render_map_tiles_around(
     commands: &mut Commands,
     map_data: &MapData,
     tile_sheet: Option<&TileSheet>,
     images: &Assets<Image>,
     color_mask: Color,
+    center: Option<(u32, u32)>,
 ) {
-    // 디버깅: TileSheet 상태 확인
-    if tile_sheet.is_some() {
-        eprintln!("[MapRenderer] TileSheet 리소스 발견");
-        if let Some(ts) = tile_sheet {
-            if images.contains(&ts.image) {
-                let img_size = images.get(&ts.image).map(|img| img.size_f32());
-                eprintln!("[MapRenderer] 이미지 Assets에 있음, 크기: {:?}", img_size);
-            } else {
-                eprintln!("[MapRenderer] 경고: TileSheet.image 핸들이 Assets에 없음");
-            }
-        }
+    let image_size = tile_sheet.and_then(|ts| images.get(&ts.image).map(|img| img.size_f32()));
+    let is_windowed = map_data.width * map_data.height > WINDOWED_MAP_THRESHOLD;
+
+    let (x_min, x_max, y_min, y_max) = if is_windowed {
+        let (cx, cy) = center
+            .or(map_data.spawn_pos)
+            .unwrap_or((map_data.width / 2, map_data.height / 2));
+        (
+            (cx as i32 - TILE_WINDOW_HALF_X).max(0) as u32,
+            (cx as i32 + TILE_WINDOW_HALF_X).min(map_data.width.saturating_sub(1) as i32) as u32,
+            (cy as i32 - TILE_WINDOW_HALF_Y).max(0) as u32,
+            (cy as i32 + TILE_WINDOW_HALF_Y).min(map_data.height.saturating_sub(1) as i32) as u32,
+        )
     } else {
-        eprintln!("[MapRenderer] TileSheet 리소스 없음 — 색상 폴백 사용");
+        (
+            0,
+            map_data.width.saturating_sub(1),
+            0,
+            map_data.height.saturating_sub(1),
+        )
+    };
+
+    if map_data.width == 0 || map_data.height == 0 {
+        return;
     }
 
-    let image_size = tile_sheet.and_then(|ts| images.get(&ts.image).map(|img| img.size_f32()));
-
-    for y in 0..map_data.height {
-        for x in 0..map_data.width {
+    for y in y_min..=y_max {
+        for x in x_min..=x_max {
             if let Some(tile_id) = map_data.get_tile(x, y) {
-                // 타일 위치 계산
-                let world_x = x as f32 * TILE_WIDTH;
-                let world_y = (map_data.height - y - 1) as f32 * TILE_HEIGHT; // Y축 뒤집기
+                spawn_single_tile(
+                    commands, map_data, x, y, tile_id, tile_sheet, image_size, color_mask, false,
+                );
+            }
+        }
+    }
+}
 
-                let sprite = if let (Some(ts), Some(img_size)) = (tile_sheet, image_size) {
-                    // 텍스처 아틀라스 사용
-                    if let Some(rect) = ts.get_tile_rect(tile_id, img_size) {
-                        // 첫 번째 타일만 로그 (너무 많이 출력 방지)
-                        if x == 0 && y == 0 {
-                            eprintln!("[MapRenderer] 타일 ID {} → rect: {:?}", tile_id, rect);
-                        }
-                        Sprite {
-                            image: ts.image.clone(),
-                            rect: Some(rect),
-                            custom_size: Some(Vec2::new(TILE_WIDTH, TILE_HEIGHT)),
-                            color: color_mask,
-                            ..default()
-                        }
-                    } else {
-                        // 타일 ID가 시트 범위를 벗어나면 색상으로 폴백
-                        if x == 0 && y == 0 {
-                            eprintln!(
-                                "[MapRenderer] 타일 ID {} → rect 계산 실패 (범위 밖), 색상 폴백",
-                                tile_id
-                            );
-                        }
-                        fallback_color_sprite(tile_id, color_mask)
-                    }
-                } else {
-                    // TileSheet 없으면 색상으로 폴백
-                    fallback_color_sprite(tile_id, color_mask)
-                };
+/// 대규모 맵(256×256)에서 플레이어 이동에 맞춰 31×25 타일 윈도우를 실시간 동기화하는 시스템
+/// 범위를 벗어난 타일과 그 그림자 엔티티를 제거하고, 새로 시야 창에 진입한 타일만 스폰한다.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn sync_tile_window_system(
+    mut commands: Commands,
+    map_data: Res<MapData>,
+    tile_sheet: Option<Res<TileSheet>>,
+    images: Res<Assets<Image>>,
+    screen_color: Res<ScreenColorMask>,
+    player_query: Query<&crate::components::TilePosition, With<crate::components::Player>>,
+    tile_query: Query<
+        (
+            Entity,
+            &crate::components::TilePosition,
+            Option<&crate::systems::shadow::ShadowCaster>,
+        ),
+        (
+            With<crate::components::MapEntity>,
+            Without<crate::components::Npc>,
+        ),
+    >,
+    mut last_window: Local<Option<(u32, u32, u32)>>,
+) {
+    if map_data.width * map_data.height <= WINDOWED_MAP_THRESHOLD {
+        *last_window = None;
+        return;
+    }
+    let Some(p_tile) = player_query.iter().next() else {
+        return;
+    };
+    let key = (map_data.map_id, p_tile.x, p_tile.y);
+    if !map_data.is_changed() && *last_window == Some(key) {
+        return;
+    }
+    *last_window = Some(key);
 
-                // Z-Index Sorting:
-                // Floor (0.0) < Objects (0.05) < Shadow (0.1) < Wall (0.2)
-                // < NPC (0.5) < Player (1.0)
-                let z_index = if tile_id < 18
-                    || matches!(
+    let x_min = (p_tile.x as i32 - TILE_WINDOW_HALF_X).max(0) as u32;
+    let x_max =
+        (p_tile.x as i32 + TILE_WINDOW_HALF_X).min(map_data.width.saturating_sub(1) as i32) as u32;
+    let y_min = (p_tile.y as i32 - TILE_WINDOW_HALF_Y).max(0) as u32;
+    let y_max =
+        (p_tile.y as i32 + TILE_WINDOW_HALF_Y).min(map_data.height.saturating_sub(1) as i32) as u32;
+
+    let mut existing = std::collections::HashSet::with_capacity(800);
+    for (entity, tp, caster) in tile_query.iter() {
+        if tp.x < x_min || tp.x > x_max || tp.y < y_min || tp.y > y_max {
+            if let Some(shadow_id) = caster.and_then(|c| c.shadow_entity) {
+                commands.entity(shadow_id).despawn();
+            }
+            commands.entity(entity).despawn();
+        } else {
+            existing.insert((tp.x, tp.y));
+        }
+    }
+
+    let image_size = tile_sheet
+        .as_ref()
+        .and_then(|ts| images.get(&ts.image).map(|img| img.size_f32()));
+
+    for y in y_min..=y_max {
+        for x in x_min..=x_max {
+            if !existing.contains(&(x, y)) {
+                if let Some(tile_id) = map_data.get_tile(x, y) {
+                    spawn_single_tile(
+                        &mut commands,
+                        &map_data,
+                        x,
+                        y,
                         tile_id,
-                        crate::core::tiles::SF_HATCH_OPEN
-                            | crate::core::tiles::SF_PIPE_FLOOR_H
-                            | crate::core::tiles::SF_PIPE_FLOOR_V
-                            | crate::core::tiles::SF_AIRLOCK_OPEN
-                    ) {
-                    0.0 // Floor & walkable conduits
-                } else if (54..72).contains(&tile_id)
-                    || (144..=148).contains(&tile_id)
-                    || crate::core::tiles::is_sf_object_tile(tile_id)
-                {
-                    0.05 // Objects (below shadows)
-                } else {
-                    0.2 // Walls & closed airlocks
-                };
-
-                // 타일 엔티티 생성
-                let mut entity_cmds = commands.spawn((
-                    sprite,
-                    Transform::from_translation(Vec3::new(
-                        world_x + TILE_WIDTH / 2.0,
-                        world_y + TILE_HEIGHT / 2.0,
-                        z_index,
-                    )),
-                    crate::components::MapEntity,
-                    crate::components::TilePosition { x, y }, // Track tile position for updates
-                ));
-
-                // 그림자를 생성해야 하는 타일인지 확인 (시야를 막는 타일만 그림자 생성)
-                if crate::core::tiles::casts_shadow(tile_id) {
-                    entity_cmds.insert(crate::systems::shadow::ShadowCaster {
-                        shadow_entity: None,
-                    });
-                }
-
-                // 타일 애니메이션 (원본 분석 결과)
-                // ID 21~26 (WALL_MOVEABLE_BASE ~ WALL_MOVEABLE_END) -> 6프레임 애니메이션 (ABCDEF)
-                // 패턴: 21, 22, 23, 24, 25, 26 순환
-                let anim_pattern = if tile_id >= 21 && tile_id <= 26 {
-                    Some(vec![21, 22, 23, 24, 25, 26])
-                } else {
-                    None
-                };
-
-                if let Some(pattern) = anim_pattern {
-                    // 현재 타일 ID에 맞는 시작 인덱스 계산
-                    let start_idx = pattern.iter().position(|&x| x == tile_id).unwrap_or(0);
-
-                    entity_cmds.insert(crate::systems::tile_animation::TileAnimation {
-                        pattern,
-                        timer: Timer::from_seconds(0.2, TimerMode::Repeating), // 원본 속도 추정 (약 0.2초)
-                        current_idx: start_idx,
-                    });
+                        tile_sheet.as_deref(),
+                        image_size,
+                        screen_color.color,
+                        true,
+                    );
                 }
             }
         }

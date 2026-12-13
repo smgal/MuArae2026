@@ -34,12 +34,13 @@ pub fn map_transition_system(
                 }
 
                 // 4. 새 맵 렌더링
-                crate::systems::map_renderer::render_map_tiles(
+                crate::systems::map_renderer::render_map_tiles_around(
                     &mut commands,
                     &new_map_data,
                     tile_sheet.as_deref(),
                     &images,
                     screen_color.color,
+                    transition.target_position.or(new_map_data.spawn_pos),
                 );
 
                 // 5. NPC 스폰

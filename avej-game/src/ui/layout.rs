@@ -19,6 +19,10 @@ use crate::ui::status::{
 #[derive(Component)]
 pub struct MapViewMarker;
 
+/// 인게임 메인 UI 루트 마커 (`GameState::TitleScreen` 중에는 숨김)
+#[derive(Component)]
+pub struct GameplayUiRoot;
+
 /// 테마 색조 전환(`[F2]`) 시 자동 갱신되는 UI 배경 역할
 #[derive(Component, Clone, Copy)]
 pub enum ThemedBg {
@@ -79,12 +83,16 @@ pub fn setup_ui_layout_system(
     // Root Container (100% × 100%, 투명! — [L2] 맵 뷰포트가 MainCamera(order 0)로 투과되어야 함)
     // 외곽 12px 여백과 중앙 12px 구분선은 별도 void_bg 스트립으로 그려 맵 구멍만 정확히 비운다.
     commands
-        .spawn(Node {
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            flex_direction: FlexDirection::Column,
-            ..default()
-        })
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            Visibility::Hidden,
+            GameplayUiRoot,
+        ))
         .with_children(|root| {
             // 상단 12px 외곽 프레임
             root.spawn((
@@ -572,7 +580,7 @@ pub fn setup_ui_layout_system(
                                 .with_children(|tabs| {
                                     let defs = [
                                         ("손에 든 것", ContextTab::HeldItems),
-                                        ("대화 입력", ContextTab::Dialogue),
+                                        ("키워드 대화", ContextTab::Dialogue),
                                         ("책 · 메모", ContextTab::Book),
                                     ];
                                     for (idx, (label, tab)) in defs.into_iter().enumerate() {
@@ -799,5 +807,22 @@ pub fn ui_theme_sync_system(
             ThemedText::Focus => pal.focus_accent,
             ThemedText::VoidOnPrimary => pal.void_bg,
         };
+    }
+}
+
+/// 타이틀 화면 진입/이탈 시 메인 게임 UI 가시성 동기화
+pub fn sync_gameplay_ui_visibility_system(
+    state: Res<State<crate::core::game_state::GameState>>,
+    mut query: Query<&mut Visibility, With<GameplayUiRoot>>,
+) {
+    let desired = if *state.get() == crate::core::game_state::GameState::TitleScreen {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+    for mut vis in query.iter_mut() {
+        if *vis != desired {
+            *vis = desired;
+        }
     }
 }

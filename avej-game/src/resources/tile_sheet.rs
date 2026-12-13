@@ -1,46 +1,63 @@
 //! 타일 시트 리소스
-//! tiles1bit.bmp를 한 번만 로드하고, 타일 ID → 텍스처 rect 매핑 제공
+//! tiles1bit.bmp를 로드할 때 각 14×16 타일 주위에 1px 외곽 복제(extrude) 패딩을 입힌
+//! 픽셀-정확(pixel-exact) 아틀라스를 구성하고, 모든 타일·캐릭터의 UV rect 계산을 단일화한다.
 
 use bevy::math::Rect;
 use bevy::prelude::*;
 
-/// 타일 시트 리소스
-/// 원본 게임의 tiles1bit.bmp를 로드하고, 타일 ID로부터 UV rect를 계산
+/// 타일 시트 리소스 (1px extrude 패딩이 적용된 GPU 텍스처 아틀라스)
 #[derive(Resource, Clone)]
 pub struct TileSheet {
-    /// 타일 시트 이미지 핸들
+    /// 패딩 적용된 타일 시트 이미지 핸들 (nearest 샘플링)
     pub image: Handle<Image>,
-    /// 타일 픽셀 크기 (원본: BLOCK_W_SIZE, BLOCK_H_SIZE)
+    /// 원본 타일 1칸 픽셀 크기 (14×16)
     pub tile_width: u32,
     pub tile_height: u32,
-    /// 시트 한 행의 타일 개수 (원본: BLOCK_W_PITCH = 512 / 28 = 18)
+    /// 아틀라스 내 각 타일 주위 외곽 복제(extrude) 패딩 픽셀 수 (기본 1px)
+    pub padding: u32,
+    /// 시트 한 행의 타일 개수 (18)
     pub tiles_per_row: u32,
+    /// 시트 전체 행 개수 (16)
+    pub total_rows: u32,
 }
 
 impl TileSheet {
-    /// 타일 ID로부터 시트 내 위치(row, col) 계산
-    /// 원본: FLOOR_BASE = 0*18, WALL_BASE = 1*18, OBJ_DOOR_BASE = 2*18 등
-    fn tile_id_to_position(&self, tile_id: u32) -> (u32, u32) {
-        let row = tile_id / self.tiles_per_row;
-        let col = tile_id % self.tiles_per_row;
-        (row, col)
+    /// 아틀라스 내 셀 1칸의 실제 보폭(stride = tile + padding * 2)
+    #[inline]
+    pub fn cell_stride_x(&self) -> u32 {
+        self.tile_width + self.padding * 2
     }
 
-    /// 타일 ID로부터 UV rect 계산 (정규화된 좌표 0.0~1.0)
-    /// Bevy Sprite.rect는 이미지 크기 기준 픽셀 좌표를 사용
-    pub fn get_tile_rect(&self, tile_id: u32, image_size: Vec2) -> Option<Rect> {
-        let (row, col) = self.tile_id_to_position(tile_id);
-        let x = col as f32 * self.tile_width as f32;
-        let y = row as f32 * self.tile_height as f32;
+    #[inline]
+    pub fn cell_stride_y(&self) -> u32 {
+        self.tile_height + self.padding * 2
+    }
 
-        // 이미지 크기를 넘지 않도록 체크
-        if x + self.tile_width as f32 > image_size.x || y + self.tile_height as f32 > image_size.y {
+    /// (row, col) 셀의 정확한 내부 14×16 픽셀 Rect 반환 (인접 타일 누수 불가)
+    pub fn get_cell_rect(&self, row: u32, col: u32) -> Option<Rect> {
+        if row >= self.total_rows || col >= self.tiles_per_row {
             return None;
         }
-
+        let x = (col * self.cell_stride_x() + self.padding) as f32;
+        let y = (row * self.cell_stride_y() + self.padding) as f32;
         Some(Rect {
             min: Vec2::new(x, y),
             max: Vec2::new(x + self.tile_width as f32, y + self.tile_height as f32),
         })
+    }
+
+    /// 타일 ID로부터 정확한 내부 14×16 픽셀 Rect 계산
+    pub fn get_tile_rect(&self, tile_id: u32, _image_size: Vec2) -> Option<Rect> {
+        let row = tile_id / self.tiles_per_row;
+        let col = tile_id % self.tiles_per_row;
+        self.get_cell_rect(row, col)
+    }
+
+    /// 캐릭터(플레이어/NPC)의 (face, add_pattern)로부터 정확한 내부 14×16 픽셀 Rect 계산
+    /// 원본 공식: col = (face % 18) + add_pattern, row = 5 + (face / 18)
+    pub fn get_character_rect(&self, face: u32, add_pattern: u32) -> Option<Rect> {
+        let col = (face % self.tiles_per_row) + add_pattern;
+        let row = 5 + (face / self.tiles_per_row);
+        self.get_cell_rect(row, col)
     }
 }

@@ -337,7 +337,17 @@ fn check_focus_at_tile(
                 EventType::Action => Some((0, FocusType::Action, event.id)),
                 EventType::Search => Some((1, FocusType::Search, event.id)),
                 EventType::Read => Some((2, FocusType::Look, event.id)),
-                EventType::Open => Some((3, FocusType::Open, event.id)),
+                EventType::Open => {
+                    // 이미 개방된 검문 게이트(250)나 에어락(191)에는 문 열기 포커스 생략
+                    if matches!(
+                        tile_id,
+                        crate::core::tiles::CITY_GATE_OPEN | crate::core::tiles::SF_AIRLOCK_OPEN
+                    ) {
+                        None
+                    } else {
+                        Some((3, FocusType::Open, event.id))
+                    }
+                }
                 _ => None,
             };
             if let Some(c) = cand {
