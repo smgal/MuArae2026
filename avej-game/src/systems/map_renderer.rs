@@ -27,9 +27,12 @@ pub fn setup_map_system(
 ) {
     // MapData는 이미 setup_initial_map_exclusive에서 채워졌음
 
-    // 카메라 설정 (초기 위치는 맵 중앙, 이후 플레이어를 추적)
-    let map_width = map_data.width as f32 * TILE_WIDTH;
-    let map_height = map_data.height as f32 * TILE_HEIGHT;
+    // 카메라 설정 (플레이어 시작 위치로 즉시 스냅)
+    let (start_x, start_y) = map_data
+        .spawn_pos
+        .unwrap_or((map_data.width / 2, map_data.height / 2));
+    let cam_x = start_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
+    let cam_y = (map_data.height - start_y - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
     commands.spawn((
         Camera2d,
         Camera {
@@ -37,11 +40,7 @@ pub fn setup_map_system(
             ..default()
         },
         crate::components::MainCamera,
-        Transform::from_translation(Vec3::new(
-            map_width / 2.0,
-            map_height / 2.0,
-            1000.0, // 카메라 Z 위치
-        )),
+        Transform::from_translation(Vec3::new(cam_x, cam_y, 1000.0)),
     ));
 
     // 타일맵 렌더링 (텍스처 아틀라스 사용, 없으면 색상으로 폴백. 원본 g_colorMask 적용)
@@ -67,22 +66,26 @@ pub fn spawn_player(commands: &mut Commands, map_data: &MapData) {
     use crate::components::{Direction, Player, TilePosition};
     use crate::systems::player_sprite::PlayerSpriteAnimation;
 
-    // 플레이어 시작 위치 (맵 중앙)
-    let start_x = map_data.width / 2;
-    let start_y = map_data.height / 2;
+    // 플레이어 시작 위치 (맵 지정 spawn_pos 우선, 없으면 맵 중앙)
+    let (start_x, start_y) = map_data
+        .spawn_pos
+        .unwrap_or((map_data.width / 2, map_data.height / 2));
 
     // Y축 변환: 맵 데이터 Y를 Bevy 월드 좌표로 변환
     let world_x = start_x as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
     let world_y = (map_data.height - start_y - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
 
     let mut initial_inventory = crate::components::Inventory::default();
-    // 기본 책 아이템(오르츠의 일기) 제공 — [Z] 장비 전환 및 [A] 책 열람 즉시 체험 가능
-    initial_inventory.add_item(crate::components::Item::new(3, 0, 0));
+    // SF 추리 데모 감찰관 기본 장비 (수첩 + 청동 기압계 + 프리즘 거울)
+    use crate::resources::item_registry::demo_items;
+    initial_inventory.add_item(crate::components::Item::new(demo_items::CASE_DOSSIER, 0, 0));
+    initial_inventory.add_item(crate::components::Item::new(demo_items::BAROMETER, 0, 0));
+    initial_inventory.add_item(crate::components::Item::new(demo_items::PRISM_MIRROR, 0, 0));
 
     // 플레이어 엔티티 생성
     commands.spawn((
         Player {
-            name: "오르츠".to_string(),
+            name: "카일".to_string(),
             movement_accumulator: Vec2::ZERO,
         },
         TilePosition {
@@ -225,12 +228,22 @@ pub fn render_map_tiles(
                 // Z-Index Sorting:
                 // Floor (0.0) < Objects (0.05) < Shadow (0.1) < Wall (0.2)
                 // < NPC (0.5) < Player (1.0)
-                let z_index = if tile_id < 18 {
-                    0.0 // Floor
-                } else if (tile_id >= 54 && tile_id < 72) || (tile_id >= 144 && tile_id <= 148) {
-                    0.05 // Objects (below shadows), including OBJ_MOVEABLE (144-148)
+                let z_index = if tile_id < 18
+                    || matches!(
+                        tile_id,
+                        crate::core::tiles::SF_HATCH_OPEN
+                            | crate::core::tiles::SF_PIPE_FLOOR_H
+                            | crate::core::tiles::SF_PIPE_FLOOR_V
+                            | crate::core::tiles::SF_AIRLOCK_OPEN
+                    ) {
+                    0.0 // Floor & walkable conduits
+                } else if (54..72).contains(&tile_id)
+                    || (144..=148).contains(&tile_id)
+                    || crate::core::tiles::is_sf_object_tile(tile_id)
+                {
+                    0.05 // Objects (below shadows)
                 } else {
-                    0.2 // Walls
+                    0.2 // Walls & closed airlocks
                 };
 
                 // 타일 엔티티 생성

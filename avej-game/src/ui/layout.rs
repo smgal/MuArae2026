@@ -160,63 +160,65 @@ pub fn setup_ui_layout_system(
                                     ThemedBorder::Normal,
                                 ))
                                 .with_children(|l1| {
-                                    // 좌측: 오르츠 · 현재 위치
+                                    // 좌측: 카일 · 현재 위치
                                     l1.spawn((
-                                        Text::new("오르츠 · 4F 원룸 아파트"),
+                                        Text::new("카일 · 4구역 중앙 회랑"),
                                         fixed_font(font_handle.clone()),
                                         TextColor(pal.primary),
                                         ThemedText::Primary,
                                         StatusTextName,
                                     ));
 
-                                    // 우측: HP 수치 + 10칸 픽셀 게이지
+                                    // 우측: 잔압(폐 압력) 수치 + 10칸 픽셀 게이지
                                     l1.spawn(Node {
                                         flex_direction: FlexDirection::Row,
                                         align_items: AlignItems::Center,
                                         column_gap: Val::Px(10.0),
                                         ..default()
                                     })
-                                    .with_children(|hp_group| {
-                                        hp_group.spawn((
-                                            Text::new("HP 100/100"),
-                                            fixed_font(font_handle.clone()),
-                                            TextColor(pal.text_monolog),
-                                            ThemedText::Monolog,
-                                            StatusTextHp,
-                                        ));
+                                    .with_children(
+                                        |hp_group| {
+                                            hp_group.spawn((
+                                                Text::new("잔압 100%"),
+                                                fixed_font(font_handle.clone()),
+                                                TextColor(pal.text_monolog),
+                                                ThemedText::Monolog,
+                                                StatusTextHp,
+                                            ));
 
-                                        // 10-segment pixel HP bar (146 x 14)
-                                        hp_group
-                                            .spawn((
-                                                Node {
-                                                    width: Val::Px(146.0),
-                                                    height: Val::Px(14.0),
-                                                    border: UiRect::all(Val::Px(1.0)),
-                                                    padding: UiRect::all(Val::Px(2.0)),
-                                                    column_gap: Val::Px(2.0),
-                                                    flex_direction: FlexDirection::Row,
-                                                    align_items: AlignItems::Stretch,
-                                                    ..default()
-                                                },
-                                                BackgroundColor(pal.void_bg),
-                                                BorderColor::from(pal.border),
-                                                ThemedBg::Void,
-                                                ThemedBorder::Normal,
-                                            ))
-                                            .with_children(|bar| {
-                                                for idx in 0..10usize {
-                                                    bar.spawn((
-                                                        Node {
-                                                            flex_grow: 1.0,
-                                                            height: Val::Percent(100.0),
-                                                            ..default()
-                                                        },
-                                                        BackgroundColor(pal.primary),
-                                                        HpSegment(idx),
-                                                    ));
-                                                }
-                                            });
-                                    });
+                                            // 10-segment pixel HP bar (146 x 14)
+                                            hp_group
+                                                .spawn((
+                                                    Node {
+                                                        width: Val::Px(146.0),
+                                                        height: Val::Px(14.0),
+                                                        border: UiRect::all(Val::Px(1.0)),
+                                                        padding: UiRect::all(Val::Px(2.0)),
+                                                        column_gap: Val::Px(2.0),
+                                                        flex_direction: FlexDirection::Row,
+                                                        align_items: AlignItems::Stretch,
+                                                        ..default()
+                                                    },
+                                                    BackgroundColor(pal.void_bg),
+                                                    BorderColor::from(pal.border),
+                                                    ThemedBg::Void,
+                                                    ThemedBorder::Normal,
+                                                ))
+                                                .with_children(|bar| {
+                                                    for idx in 0..10usize {
+                                                        bar.spawn((
+                                                            Node {
+                                                                flex_grow: 1.0,
+                                                                height: Val::Percent(100.0),
+                                                                ..default()
+                                                            },
+                                                            BackgroundColor(pal.primary),
+                                                            HpSegment(idx),
+                                                        ));
+                                                    }
+                                                });
+                                        },
+                                    );
                                 });
                         });
 
@@ -287,43 +289,45 @@ pub fn setup_ui_layout_system(
                                             column_gap: Val::Px(10.0),
                                             ..default()
                                         })
-                                        .with_children(|fgroup| {
-                                            fgroup.spawn((
-                                                Text::new("> 주변 탐색 대기"),
-                                                fixed_font(font_handle.clone()),
-                                                TextColor(pal.focus_accent),
-                                                ThemedText::Focus,
-                                                FocusSummaryText,
-                                            ));
+                                        .with_children(
+                                            |fgroup| {
+                                                fgroup.spawn((
+                                                    Text::new("> 주변 탐색 대기"),
+                                                    fixed_font(font_handle.clone()),
+                                                    TextColor(pal.focus_accent),
+                                                    ThemedText::Focus,
+                                                    FocusSummaryText,
+                                                ));
 
-                                            // < / > 버튼 묶음
-                                            fgroup
-                                                .spawn(Node {
-                                                    flex_direction: FlexDirection::Row,
-                                                    column_gap: Val::Px(4.0),
-                                                    ..default()
-                                                })
-                                                .with_children(|cyc| {
-                                                    spawn_compact_btn(
-                                                        cyc,
-                                                        "<",
-                                                        32.0,
-                                                        28.0,
-                                                        ButtonAction::CycleFocusPrev,
-                                                        &font_handle,
-                                                        pal,
-                                                    );
-                                                    spawn_compact_btn(
-                                                        cyc,
-                                                        ">",
-                                                        32.0,
-                                                        28.0,
-                                                        ButtonAction::CycleFocusNext,
-                                                        &font_handle,
-                                                        pal,
-                                                    );
-                                                });
-                                        });
+                                                // < / > 버튼 묶음
+                                                fgroup
+                                                    .spawn(Node {
+                                                        flex_direction: FlexDirection::Row,
+                                                        column_gap: Val::Px(4.0),
+                                                        ..default()
+                                                    })
+                                                    .with_children(|cyc| {
+                                                        spawn_compact_btn(
+                                                            cyc,
+                                                            "<",
+                                                            32.0,
+                                                            28.0,
+                                                            ButtonAction::CycleFocusPrev,
+                                                            &font_handle,
+                                                            pal,
+                                                        );
+                                                        spawn_compact_btn(
+                                                            cyc,
+                                                            ">",
+                                                            32.0,
+                                                            28.0,
+                                                            ButtonAction::CycleFocusNext,
+                                                            &font_handle,
+                                                            pal,
+                                                        );
+                                                    });
+                                            },
+                                        );
 
                                         // 우측: 클릭 가능한 [Z] 손에 든 물건 요약
                                         row1.spawn((
@@ -341,15 +345,17 @@ pub fn setup_ui_layout_system(
                                             ThemedBorder::Normal,
                                             InputButton::standard(ButtonAction::CycleEquippedNext),
                                         ))
-                                        .with_children(|btn| {
-                                            btn.spawn((
-                                                Text::new("[Z] 손: 맨손"),
-                                                fixed_font(font_handle.clone()),
-                                                TextColor(pal.text_monolog),
-                                                ThemedText::Monolog,
-                                                HeldItemSummaryText,
-                                            ));
-                                        });
+                                        .with_children(
+                                            |btn| {
+                                                btn.spawn((
+                                                    Text::new("[Z] 손: 맨손"),
+                                                    fixed_font(font_handle.clone()),
+                                                    TextColor(pal.text_monolog),
+                                                    ThemedText::Monolog,
+                                                    HeldItemSummaryText,
+                                                ));
+                                            },
+                                        );
                                     });
 
                                     // [L3-2] 2행: 최소 액션 버튼 4개 ([Q] 보기 / [S] 찾기 / [W] 대화 / [A] 주 실행)
@@ -411,15 +417,17 @@ pub fn setup_ui_layout_system(
                                             InputButton::primary(ButtonAction::Action),
                                             PrimaryActionBtn,
                                         ))
-                                        .with_children(|btn| {
-                                            btn.spawn((
-                                                Text::new("[A] 주변 확인"),
-                                                fixed_font(font_handle.clone()),
-                                                TextColor(pal.void_bg),
-                                                ThemedText::VoidOnPrimary,
-                                                PrimaryActionText,
-                                            ));
-                                        });
+                                        .with_children(
+                                            |btn| {
+                                                btn.spawn((
+                                                    Text::new("[A] 주변 확인"),
+                                                    fixed_font(font_handle.clone()),
+                                                    TextColor(pal.void_bg),
+                                                    ThemedText::VoidOnPrimary,
+                                                    PrimaryActionText,
+                                                ));
+                                            },
+                                        );
                                     });
                                 });
                         });
@@ -452,12 +460,12 @@ pub fn setup_ui_layout_system(
                         ThemedBg::Void,
                     ))
                     .with_children(|right| {
-                        // [R1+R2] 통합 서사 로그 (관찰 · 서사 기록, flex_grow 0.45)
+                        // [R1+R2] 통합 서사 로그 (관찰 · 서사 기록, flex_grow 0.60 — 시선 비중 확대)
                         right
                             .spawn((
                                 Node {
                                     width: Val::Percent(100.0),
-                                    flex_grow: 0.45,
+                                    flex_grow: 0.60,
                                     flex_basis: Val::Px(0.0),
                                     border: UiRect::all(Val::Px(1.0)),
                                     flex_direction: FlexDirection::Column,
@@ -469,12 +477,12 @@ pub fn setup_ui_layout_system(
                                 ThemedBorder::Normal,
                             ))
                             .with_children(|log_panel| {
-                                // [R1] 헤더 (34px)
+                                // [R1] 헤더 (39px + 부모 상단 1px 테두리 = 40px, 좌측 [L1] 40px와 정확히 일치)
                                 log_panel
                                     .spawn((
                                         Node {
                                             width: Val::Percent(100.0),
-                                            height: Val::Px(34.0),
+                                            height: Val::Px(39.0),
                                             border: UiRect::bottom(Val::Px(1.0)),
                                             padding: UiRect::horizontal(Val::Px(12.0)),
                                             flex_direction: FlexDirection::Row,
@@ -520,7 +528,7 @@ pub fn setup_ui_layout_system(
                                                 height: Val::Auto,
                                                 flex_direction: FlexDirection::Column,
                                                 padding: UiRect::all(Val::Px(10.0)),
-                                                row_gap: Val::Px(4.0),
+                                                row_gap: Val::Px(12.0),
                                                 position_type: PositionType::Absolute,
                                                 top: Val::Px(0.0),
                                                 left: Val::Px(0.0),
@@ -532,12 +540,12 @@ pub fn setup_ui_layout_system(
                                     });
                             });
 
-                        // [R3+R4] 스마트 컨텍스트 독 (flex_grow 0.55)
+                        // [R3+R4] 스마트 컨텍스트 독 (flex_grow 0.40 — 2열 그리드·통합 툴바로 컴팩트 최적화)
                         right
                             .spawn((
                                 Node {
                                     width: Val::Percent(100.0),
-                                    flex_grow: 0.55,
+                                    flex_grow: 0.40,
                                     flex_basis: Val::Px(0.0),
                                     border: UiRect::all(Val::Px(1.0)),
                                     flex_direction: FlexDirection::Column,
@@ -549,11 +557,11 @@ pub fn setup_ui_layout_system(
                                 ThemedBorder::Bright,
                             ))
                             .with_children(|ctx| {
-                                // [R3] 3등분 컨텍스트 탭 헤더 (38px)
+                                // [R3] 3등분 컨텍스트 탭 헤더 (32px)
                                 ctx.spawn((
                                     Node {
                                         width: Val::Percent(100.0),
-                                        height: Val::Px(38.0),
+                                        height: Val::Px(32.0),
                                         border: UiRect::bottom(Val::Px(1.0)),
                                         flex_direction: FlexDirection::Row,
                                         ..default()
@@ -594,17 +602,19 @@ pub fn setup_ui_layout_system(
                                             )),
                                             ContextTabBtn(tab),
                                         ))
-                                        .with_children(|b| {
-                                            b.spawn((
-                                                Text::new(label),
-                                                fixed_font(font_handle.clone()),
-                                                TextColor(if is_active {
-                                                    pal.void_bg
-                                                } else {
-                                                    pal.primary_mid
-                                                }),
-                                            ));
-                                        });
+                                        .with_children(
+                                            |b| {
+                                                b.spawn((
+                                                    Text::new(label),
+                                                    fixed_font(font_handle.clone()),
+                                                    TextColor(if is_active {
+                                                        pal.void_bg
+                                                    } else {
+                                                        pal.primary_mid
+                                                    }),
+                                                ));
+                                            },
+                                        );
                                     }
                                 });
 
@@ -613,7 +623,7 @@ pub fn setup_ui_layout_system(
                                     Node {
                                         width: Val::Percent(100.0),
                                         flex_grow: 1.0,
-                                        padding: UiRect::all(Val::Px(12.0)),
+                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(8.0)),
                                         flex_direction: FlexDirection::Column,
                                         justify_content: JustifyContent::SpaceBetween,
                                         overflow: Overflow::clip(),

@@ -1,9 +1,12 @@
 //! 상태 바([L1]), 2단 포커스·액션 독([L3]), 우측 푸터([R5]) 동기화 시스템
+//! SF 추리 데모 연동: 폐압 ΔP 10칸 게이지, 대기압/외부 시계, 손에 든 도구별 동적 [A] 버튼 라벨
 
 use crate::components::{FocusCache, FocusType, Inventory, Player, PlayerParameter};
 use crate::core::game_state::GameState;
+use crate::resources::item_registry::demo_items;
 use crate::resources::{
-    BookReaderState, DialogueState, EquippedItem, ItemRegistry, MapData, ScreenColorMask,
+    BookReaderState, DialogueState, EquippedItem, ItemRegistry, MapData, MysteryState,
+    ScreenColorMask,
 };
 use bevy::prelude::*;
 
@@ -11,15 +14,15 @@ use bevy::prelude::*;
 #[derive(Component)]
 pub struct StatusTextName;
 
-/// [L1] HP 수치 텍스트
+/// [L1] 폐압 ΔP 수치 텍스트
 #[derive(Component)]
 pub struct StatusTextHp;
 
-/// [L1] 10칸 픽셀 HP 게이지 세그먼트 (0..10)
+/// [L1] 10칸 픽셀 게이지 세그먼트 (0..10)
 #[derive(Component)]
 pub struct HpSegment(pub usize);
 
-/// [R5] 우측 푸터 보조 스탯 (SP · $)
+/// [R5] 우측 푸터 보조 상태 (대기압 · 외부 시계)
 #[derive(Component)]
 pub struct StatusFooterStatsText;
 
@@ -43,20 +46,25 @@ pub struct PrimaryActionBtn;
 #[derive(Component)]
 pub struct PrimaryActionText;
 
-fn map_display_name(map_id: u32) -> &'static str {
-    match map_id {
-        1 => "4F 원룸 아파트",
-        2 => "3F 복도",
-        3 => "지하 창고",
-        _ => "단색의 공간",
+fn map_display_name(map_data: &MapData) -> String {
+    if !map_data.location_name.is_empty() {
+        return map_data.location_name.clone();
+    }
+    match map_data.map_id {
+        1 => "4구역 중앙 회랑 · 해부실".to_string(),
+        2 => "충전소 · 기압 분배실".to_string(),
+        3 => "지하 저압 코어 · 공명실".to_string(),
+        4 => "거주 숙소동 (개인실 구역)".to_string(),
+        _ => "단색의 공간".to_string(),
     }
 }
 
 /// 상태 바([L1]) 및 푸터([R5]) 업데이트 시스템
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn status_update_system(
-    player_query: Query<(&Player, &PlayerParameter)>,
+    mut player_query: Query<(&Player, &mut PlayerParameter)>,
     map_data: Res<MapData>,
+    mystery: Res<MysteryState>,
     screen_color: Res<ScreenColorMask>,
     mut name_query: Query<
         &mut Text,
@@ -84,11 +92,17 @@ pub fn status_update_system(
     >,
     mut seg_query: Query<(&HpSegment, &mut BackgroundColor)>,
 ) {
-    let Some((player, params)) = player_query.iter().next() else {
+    let Some((player, mut params)) = player_query.iter_mut().next() else {
         return;
     };
 
-    let loc = map_display_name(map_data.map_id);
+    // PlayerParameter.hp를 폐압 ΔP 잔량(%)과 동기화 (가방 모달에서도 일관 표시)
+    let lung_pct = mystery.lung_pressure.round().clamp(0.0, 100.0) as i32;
+    if params.hp != lung_pct {
+        params.hp = lung_pct;
+    }
+
+    let loc = map_display_name(&map_data);
     let header_str = format!("{} · {}", player.name, loc);
     for mut text in name_query.iter_mut() {
         if text.0 != header_str {
@@ -96,25 +110,33 @@ pub fn status_update_system(
         }
     }
 
-    let hp_str = format!("HP {:>3}/100", params.hp.clamp(0, 100));
+    let hp_str = format!("잔압 {:>3}%", lung_pct);
     for mut text in hp_query.iter_mut() {
         if text.0 != hp_str {
             text.0 = hp_str.clone();
         }
     }
 
-    let footer_str = format!("SP {:>2}/40 · ${}", params.mp.clamp(0, 99), params.gold);
+    let footer_str = format!(
+        "대기 {:>2.0}bar · {}",
+        mystery.ambient_pressure,
+        mystery.formatted_clock()
+    );
     for mut text in footer_query.iter_mut() {
         if text.0 != footer_str {
             text.0 = footer_str.clone();
         }
     }
 
-    let filled = ((params.hp.clamp(0, 100) as f32 / 100.0) * 10.0).round() as usize;
+    let filled = ((lung_pct as f32 / 100.0) * 10.0).round() as usize;
     let pal = &screen_color.palette;
     for (seg, mut bg) in seg_query.iter_mut() {
         bg.0 = if seg.0 < filled {
-            pal.primary
+            if lung_pct <= 25 {
+                pal.focus_accent
+            } else {
+                pal.primary
+            }
         } else {
             pal.void_bg
         };
@@ -169,19 +191,26 @@ pub fn focus_dock_update_system(
 ) {
     let pal = &screen_color.palette;
 
-    // 장착 인덱스 범위 보정 및 현재 손에 든 물건 이름 조회
-    let held_name = if let Some(inv) = inv_query.iter().next() {
+    // 장착 인덱스 범위 보정 및 현재 손에 든 물건 정보 조회
+    let held_item = if let Some(inv) = inv_query.iter().next() {
         equipped.clamp_to(inv.items.len());
         equipped
             .index
             .and_then(|idx| inv.items.get(idx))
-            .map(|item| item_registry.get_name(item.item_id))
+            .map(|item| {
+                (
+                    item.item_id,
+                    item_registry.get_name(item.item_id),
+                    item_registry.is_tool(item.item_id),
+                    item_registry.is_book(item.item_id),
+                )
+            })
     } else {
         None
     };
 
-    let held_str = match &held_name {
-        Some(name) => format!("[Z] 손: {}", name),
+    let held_str = match &held_item {
+        Some((_, name, _, _)) => format!("[Z] 손: {}", name),
         None => "[Z] 손: 맨손".to_string(),
     };
     for mut text in held_text_q.iter_mut() {
@@ -190,7 +219,7 @@ pub fn focus_dock_update_system(
         }
     }
 
-    // 현재 상태 + 포커스 기준 [L3-1] 요약 & [L3-2] 주 실행 버튼 라벨 결정
+    // 현재 상태 + 포커스 + 손에 든 도구 기준 [L3-1] 요약 & [L3-2] 주 실행 버튼 라벨 결정
     let (summary, primary_label, active_mode) = match state.get() {
         GameState::Dialogue => (
             format!("> 대화 중: {}", dialogue.npc_name),
@@ -202,7 +231,7 @@ pub fn focus_dock_update_system(
             (
                 format!("> 열람 중: {}", book.title),
                 if at_end {
-                    "[Esc] 책 덮기".to_string()
+                    "[Esc] 기록 닫기".to_string()
                 } else {
                     "[PgDn] 다음 페이지".to_string()
                 },
@@ -221,35 +250,75 @@ pub fn focus_dock_update_system(
             } else {
                 focus_cache.target_name.clone()
             };
+
+            // 도구 보유 시 포커스 대상에 맞춘 직관적 라벨 표시 (단 [W] 수동 대화 모드에서는 대화 우선)
+            let tool_verb: Option<&str> = match (&held_item, focus_cache.manual_mode) {
+                (Some((id, _, true, _)), m) if m != Some(FocusType::Talk) => match *id {
+                    demo_items::BAROMETER => Some("기압 측정"),
+                    demo_items::PRISM_MIRROR => Some("거울 반사"),
+                    demo_items::TUNING_ROD => Some("청진 청취"),
+                    demo_items::ARCHIVE_KEYCARD => Some("키카드 사용"),
+                    demo_items::VALVE_WRENCH => Some("렌치 조작"),
+                    demo_items::SNAPSHOT_CORE => Some("코어 접속"),
+                    _ => Some("도구 사용"),
+                },
+                _ => None,
+            };
+
             match focus_cache.focus_type {
-                FocusType::Look => (
-                    format!("> 포커스: {}", tname),
-                    format!("[A] {} 자세히 보기", tname),
-                    active,
-                ),
-                FocusType::Search => (
-                    format!("> 포커스: {}", tname),
-                    format!("[A] {} 조사하기", tname),
-                    active,
-                ),
-                FocusType::Talk => (
-                    format!("> 포커스: {}", tname),
-                    format!("[A] {} 대화", tname),
-                    active,
-                ),
-                FocusType::Open => (
-                    format!("> 문 앞: {}", tname),
-                    "[A] 문 열기 / 닫기".to_string(),
-                    active,
-                ),
-                FocusType::Action => (
-                    format!("> 포커스: {}", tname),
-                    format!("[A] {} 조작", tname),
-                    active,
-                ),
+                FocusType::Look => {
+                    let act = match tool_verb {
+                        Some(v) => format!("[A] {}: {}", v, tname),
+                        None => format!("[A] {} 살펴보기", tname),
+                    };
+                    (format!("> 포커스: {}", tname), act, active)
+                }
+                FocusType::Search => {
+                    let act = match tool_verb {
+                        Some(v) => format!("[A] {}: {}", v, tname),
+                        None => format!("[A] {} 조사하기", tname),
+                    };
+                    (format!("> 포커스: {}", tname), act, active)
+                }
+                FocusType::Talk => {
+                    let act =
+                        if matches!(held_item.as_ref().map(|x| x.0), Some(demo_items::BAROMETER))
+                            && focus_cache.manual_mode != Some(FocusType::Talk)
+                        {
+                            format!("[A] 기압 측정: {}", tname)
+                        } else {
+                            format!("[A] {} 대화", tname)
+                        };
+                    (format!("> 대상: {}", tname), act, active)
+                }
+                FocusType::Open => {
+                    let act = match held_item.as_ref().map(|x| x.0) {
+                        Some(demo_items::TUNING_ROD) => format!("[A] 청진 청취: {}", tname),
+                        Some(demo_items::BAROMETER) if tname.contains("에어락") => {
+                            format!("[A] 기압 측정: {}", tname)
+                        }
+                        _ => "[A] 문 열기 / 닫기".to_string(),
+                    };
+                    (format!("> 문 앞: {}", tname), act, active)
+                }
+                FocusType::Action => {
+                    let act = match tool_verb {
+                        Some(v) => format!("[A] {}: {}", v, tname),
+                        None => format!("[A] {} 조작", tname),
+                    };
+                    (format!("> 포커스: {}", tname), act, active)
+                }
                 FocusType::None => {
-                    let act = match &held_name {
-                        Some(name) => format!("[A] {} 사용", name),
+                    let act = match &held_item {
+                        Some((demo_items::BAROMETER, _, _, _)) => {
+                            "[A] 대기압·기류 측정".to_string()
+                        }
+                        Some((demo_items::PRISM_MIRROR, _, _, _)) => {
+                            "[A] 거울로 자신 비추기".to_string()
+                        }
+                        Some((demo_items::TUNING_ROD, _, _, _)) => "[A] 바닥 진동 청취".to_string(),
+                        Some((_, name, _, true)) => format!("[A] {} 열람", name),
+                        Some((_, name, _, _)) => format!("[A] {} 사용", name),
                         None => "[A] 주변 확인".to_string(),
                     };
                     ("> 주변 탐색 대기".to_string(), act, active)

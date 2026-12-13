@@ -10,12 +10,12 @@ use crate::core::tiles::is_transmittable_tile;
 use crate::resources::MapData;
 use bevy::prelude::*;
 
-// 400px 맵 viewport는 플레이어 중심에서 좌우 약 7.14타일을 보여 준다.
-// 양쪽 경계에 걸친 타일까지 칠하도록 X 범위를 대칭인 -7..=7로 둔다.
-const PROCESS_MAP_MIN_X_OFFSET: i32 = -7;
-const PROCESS_MAP_MAX_X_OFFSET: i32 = 7;
-const PROCESS_MAP_MIN_Y_OFFSET: i32 = -6;
-const PROCESS_MAP_MAX_Y_OFFSET: i32 = 8;
+// 시안 4-3 맵 뷰포트(약 647x542px = 약 23x17타일)를 빈틈없이 채우도록
+// 로컬 ProcessMap 창을 좌우 -12..=12, 상하 -9..=9 (25x19타일)로 설정한다.
+const PROCESS_MAP_MIN_X_OFFSET: i32 = -12;
+const PROCESS_MAP_MAX_X_OFFSET: i32 = 12;
+const PROCESS_MAP_MIN_Y_OFFSET: i32 = -9;
+const PROCESS_MAP_MAX_Y_OFFSET: i32 = 9;
 const PROCESS_MAP_WIDTH: usize = (PROCESS_MAP_MAX_X_OFFSET - PROCESS_MAP_MIN_X_OFFSET + 1) as usize;
 const PROCESS_MAP_HEIGHT: usize =
     (PROCESS_MAP_MAX_Y_OFFSET - PROCESS_MAP_MIN_Y_OFFSET + 1) as usize;
@@ -158,6 +158,20 @@ fn transform_to_map_pixel(transform: &Transform, map_height: u32) -> IVec2 {
         transform.translation.x.round() as i32,
         (map_height as f32 * TILE_HEIGHT - transform.translation.y).round() as i32,
     )
+}
+
+/// 두 타일 좌표 사이에 시선이 도달하는지 검사한다 (포커스 시스템의 벽 너머 투시 방지용).
+/// 인접 1타일 이내 대상은 원작과 동일하게 항상 도달 가능으로 판정한다.
+pub fn is_tile_visible_from(map: &MapData, from: (u32, u32), to: (u32, u32)) -> bool {
+    let start = IVec2::new(
+        from.0 as i32 * TILE_WIDTH as i32 + TILE_WIDTH as i32 / 2,
+        from.1 as i32 * TILE_HEIGHT as i32 + TILE_HEIGHT as i32 / 2,
+    );
+    let end = IVec2::new(
+        to.0 as i32 * TILE_WIDTH as i32 + TILE_WIDTH as i32 / 2,
+        to.1 as i32 * TILE_HEIGHT as i32 + TILE_HEIGHT as i32 / 2,
+    );
+    is_my_eyes_reached(map, start, end)
 }
 
 /// 원작 `IsMyEyesReached` 방식으로 두 맵 픽셀 사이의 투과 여부를 검사합니다.
@@ -413,42 +427,42 @@ mod tests {
 
     #[test]
     fn process_map_cannot_detour_outside_the_local_window() {
-        let mut map = MapData::new(0, 25, 25);
-        let start = (10, 10);
+        let mut map = MapData::new(0, 35, 35);
+        let start = (15, 15);
 
         for y in (start.1 + PROCESS_MAP_MIN_Y_OFFSET)..=(start.1 + PROCESS_MAP_MAX_Y_OFFSET) {
-            assert!(map.set_tile(11, y as u32, 18));
+            assert!(map.set_tile(16, y as u32, 18));
         }
 
         let visible = process_map_visible_tiles(&map, start);
-        assert!(visible.contains((11, 10)), "경계 벽 자체는 보여야 함");
+        assert!(visible.contains((16, 15)), "경계 벽 자체는 보여야 함");
         assert!(
-            !visible.contains((12, 10)),
-            "15×15 창 밖으로 나갔다가 벽 뒤로 재진입하면 안 됨"
+            !visible.contains((17, 15)),
+            "로컬 창 밖으로 나갔다가 벽 뒤로 재진입하면 안 됨"
         );
         assert!(
-            !visible.contains((10, 3)),
+            !visible.contains((15, start.1 + PROCESS_MAP_MIN_Y_OFFSET - 1)),
             "로컬 창 밖 타일은 표시하지 않음"
         );
         assert!(
-            !visible.contains((10, 19)),
+            !visible.contains((15, start.1 + PROCESS_MAP_MAX_Y_OFFSET + 1)),
             "로컬 창 밖 타일은 표시하지 않음"
         );
     }
 
     #[test]
     fn process_map_covers_the_extra_left_viewport_column() {
-        let map = MapData::new(0, 25, 25);
-        let start = (10, 10);
+        let map = MapData::new(0, 35, 35);
+        let start = (15, 15);
         let visible = process_map_visible_tiles(&map, start);
 
         assert!(
-            visible.contains((start.0 - 7, start.1)),
-            "400px viewport의 왼쪽 경계에 걸친 일곱 번째 타일까지 표시해야 함"
+            visible.contains((start.0 + PROCESS_MAP_MIN_X_OFFSET, start.1)),
+            "시안 4-3 뷰포트 왼쪽 경계 타일까지 표시해야 함"
         );
-        assert!(visible.contains((start.0 + 7, start.1)));
-        assert!(!visible.contains((start.0 - 8, start.1)));
-        assert!(!visible.contains((start.0 + 8, start.1)));
+        assert!(visible.contains((start.0 + PROCESS_MAP_MAX_X_OFFSET, start.1)));
+        assert!(!visible.contains((start.0 + PROCESS_MAP_MIN_X_OFFSET - 1, start.1)));
+        assert!(!visible.contains((start.0 + PROCESS_MAP_MAX_X_OFFSET + 1, start.1)));
     }
 
     #[test]

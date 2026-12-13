@@ -24,6 +24,7 @@ pub fn update_npc_sprite_system(
     images: Res<Assets<Image>>,
     time: Res<Time>,
     screen_color: Res<ScreenColorMask>,
+    mystery: Option<Res<crate::resources::MysteryState>>,
 ) {
     let Some(ts) = tile_sheet else { return };
     let Some(image) = images.get(&ts.image) else {
@@ -33,10 +34,23 @@ pub fn update_npc_sprite_system(
     let tw = ts.tile_width;
     let th = ts.tile_height;
 
-    // 원본 (refTime+count)에 해당: 시간 기반 틱 + NPC별 phase
-    let time_tick = (time.elapsed_secs() / ANIM_TICK_INTERVAL) as u32;
+    // 테드 창 「숨」 시각 복선:
+    // 구역 대기압이 오를수록 일반 기압체 NPC의 호흡/애니메이션 주기가 서서히 느려지지만,
+    // 보안관 도란(char_type == 9, 무차압 감시 데몬)은 속도가 전혀 느려지지 않는다!
+    let ambient = mystery.as_ref().map(|m| m.ambient_pressure).unwrap_or(40.0);
+    let slow_factor = 1.0 + ((ambient - 40.0).max(0.0) / 60.0) * 1.4;
+    let normal_interval = ANIM_TICK_INTERVAL * slow_factor;
+    let doran_interval = 0.22;
+
+    let normal_tick = (time.elapsed_secs() / normal_interval) as u32;
+    let doran_tick = (time.elapsed_secs() / doran_interval) as u32;
 
     for (npc, mut sprite, anim, line_of_sight) in query.iter_mut() {
+        let time_tick = if npc.char_type == 9 {
+            doran_tick
+        } else {
+            normal_tick
+        };
         let time_plus_phase = time_tick.wrapping_add(anim.phase);
         let add_pattern = add_pattern_from_anime_table(npc.char_type, time_plus_phase) as u32;
 

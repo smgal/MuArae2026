@@ -3,8 +3,9 @@ use crate::components::{
     Direction, FocusCache, FocusTarget, FocusType, InputDirection, Npc, NpcId, NpcLineOfSight,
     Player, TilePosition,
 };
-use crate::core::tiles::{OBJ_DOOR_BASE, OBJ_DOOR_NAMED_OPEN};
+use crate::core::tiles::{is_door_tile, is_lookable_tile, is_sf_object_tile};
 use crate::resources::{EventType, MapData};
+use crate::systems::visibility::is_tile_visible_from;
 use bevy::prelude::*;
 
 struct FocusCandidate {
@@ -17,8 +18,15 @@ struct FocusCandidate {
     dist_sq: i32,
 }
 
+fn resolved_tile_name(map_data: &MapData, x: u32, y: u32, tile_id: u32) -> String {
+    map_data
+        .label_for_tile(x, y)
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| tile_display_name(tile_id).to_string())
+}
+
 /// 포커스 감지 시스템
-/// 1) 수동 모드([Q] 보기 / [S] 찾기 / [W] 대화)가 활성화된 경우 주변 후보를 탐색·순환
+/// 1) 수동 모드([Q] 보기 / [S] 찾기 / [W] 대화)가 활성화된 경우 시야 내 주변 후보를 탐색·순환
 /// 2) 플레이어가 새 타일로 이동하면 수동 모드를 해제하고 방향 기반 자동 포커스로 복귀
 pub fn focus_detection_system(
     player_query: Query<(&TilePosition, &InputDirection, &Direction), With<Player>>,
@@ -132,6 +140,7 @@ fn collect_candidates(
 ) -> Vec<FocusCandidate> {
     let px = player_tile.x as i32;
     let py = player_tile.y as i32;
+    let p_pos = (player_tile.x, player_tile.y);
     let mut out = Vec::new();
 
     match mode {
@@ -160,7 +169,7 @@ fn collect_candidates(
             }
         }
         FocusType::Look => {
-            // 반경 3타일 이내 Read 이벤트 또는 관찰 가능한 오브젝트(54..=75, 명패 문 42)
+            // 시야 내 반경 3타일 이내 Read 이벤트 또는 관찰 가능한 오브젝트
             let radius = 3i32;
             for oy in -radius..=radius {
                 for ox in -radius..=radius {
@@ -176,22 +185,27 @@ fn collect_candidates(
                     if ux >= map_data.width || uy >= map_data.height {
                         continue;
                     }
+                    // 시야 가림 체크 (벽 너머 오브젝트는 포커스되지 않음)
+                    if !is_tile_visible_from(map_data, p_pos, (ux, uy)) {
+                        continue;
+                    }
+
                     let read_eid = map_data
                         .events
                         .iter()
                         .find(|e| e.pos == (ux, uy) && matches!(e.event_type, EventType::Read))
                         .map(|e| e.id);
                     let tile_id = map_data.get_tile(ux, uy).unwrap_or(0);
-                    let is_lookable_tile = (54..=75).contains(&tile_id) || tile_id == 42;
+                    let has_label = map_data.label_for_tile(ux, uy).is_some();
 
-                    if read_eid.is_some() || is_lookable_tile {
+                    if read_eid.is_some() || is_lookable_tile(tile_id) || has_label {
                         out.push(FocusCandidate {
                             x: ux,
                             y: uy,
                             focus_type: FocusType::Look,
                             event_id: read_eid,
                             npc_id: None,
-                            name: tile_display_name(tile_id).to_string(),
+                            name: resolved_tile_name(map_data, ux, uy, tile_id),
                             dist_sq: ox * ox + oy * oy,
                         });
                     }
@@ -199,7 +213,7 @@ fn collect_candidates(
             }
         }
         FocusType::Search => {
-            // 인접 1~2타일 이내 Search 이벤트 또는 조사 가능한 오브젝트
+            // 시야 내 반경 2타일 이내 Search/Action 이벤트 또는 조사 가능한 오브젝트
             let radius = 2i32;
             for oy in -radius..=radius {
                 for ox in -radius..=radius {
@@ -215,23 +229,45 @@ fn collect_candidates(
                     if ux >= map_data.width || uy >= map_data.height {
                         continue;
                     }
+                    if !is_tile_visible_from(map_data, p_pos, (ux, uy)) {
+                        continue;
+                    }
+
                     let search_eid = map_data
                         .events
                         .iter()
-                        .find(|e| e.pos == (ux, uy) && matches!(e.event_type, EventType::Search))
-                        .map(|e| e.id);
+                        .find(|e| {
+                            e.pos == (ux, uy)
+                                && matches!(e.event_type, EventType::Search | EventType::Action)
+                        })
+                        .map(|e| (e.event_type, e.id));
                     let tile_id = map_data.get_tile(ux, uy).unwrap_or(0);
-                    let is_searchable_obj = (54..=74).contains(&tile_id);
+                    let is_searchable_obj =
+                        (54..=74).contains(&tile_id) || is_sf_object_tile(tile_id);
 
-                    if search_eid.is_some() || (ox.abs() <= 1 && oy.abs() <= 1 && is_searchable_obj)
-                    {
+                    if let Some((etype, eid)) = search_eid {
+                        let ftype = if etype == EventType::Action {
+                            FocusType::Action
+                        } else {
+                            FocusType::Search
+                        };
+                        out.push(FocusCandidate {
+                            x: ux,
+                            y: uy,
+                            focus_type: ftype,
+                            event_id: Some(eid),
+                            npc_id: None,
+                            name: resolved_tile_name(map_data, ux, uy, tile_id),
+                            dist_sq: ox * ox + oy * oy,
+                        });
+                    } else if ox.abs() <= 1 && oy.abs() <= 1 && is_searchable_obj {
                         out.push(FocusCandidate {
                             x: ux,
                             y: uy,
                             focus_type: FocusType::Search,
-                            event_id: search_eid,
+                            event_id: None,
                             npc_id: None,
-                            name: tile_display_name(tile_id).to_string(),
+                            name: resolved_tile_name(map_data, ux, uy, tile_id),
                             dist_sq: ox * ox + oy * oy,
                         });
                     }
@@ -273,9 +309,10 @@ fn check_focus_at_tile(
     }
 
     let tile_id = map_data.get_tile(tile_x, tile_y).unwrap_or(0);
+    let display_name = resolved_tile_name(map_data, tile_x, tile_y, tile_id);
 
-    // 2. 문 타일 (Open)
-    if (OBJ_DOOR_BASE..=OBJ_DOOR_NAMED_OPEN).contains(&tile_id) {
+    // 2. 문 / 격벽 에어락 타일 (Open)
+    if is_door_tile(tile_id) {
         let open_event_id = map_data
             .events
             .iter()
@@ -287,33 +324,52 @@ fn check_focus_at_tile(
             focus_type: FocusType::Open,
             event_id: open_event_id,
             npc_id: None,
-            name: tile_display_name(tile_id).to_string(),
+            name: display_name,
             dist_sq: 1,
         });
     }
 
-    // 3. 맵 이벤트 (Search -> Read -> Action -> Open)
+    // 3. 맵 이벤트 (Search -> Action -> Read -> Open 우선순위)
+    let mut best: Option<(u8, FocusType, i32)> = None;
     for event in &map_data.events {
         if event.pos == (tile_x, tile_y) {
-            let ft = match event.event_type {
-                EventType::Search => Some(FocusType::Search),
-                EventType::Read => Some(FocusType::Look),
-                EventType::Action => Some(FocusType::Action),
-                EventType::Open => Some(FocusType::Open),
+            let cand = match event.event_type {
+                EventType::Action => Some((0, FocusType::Action, event.id)),
+                EventType::Search => Some((1, FocusType::Search, event.id)),
+                EventType::Read => Some((2, FocusType::Look, event.id)),
+                EventType::Open => Some((3, FocusType::Open, event.id)),
                 _ => None,
             };
-            if let Some(focus_type) = ft {
-                return Some(FocusCandidate {
-                    x: tile_x,
-                    y: tile_y,
-                    focus_type,
-                    event_id: Some(event.id),
-                    npc_id: None,
-                    name: tile_display_name(tile_id).to_string(),
-                    dist_sq: 1,
-                });
+            if let Some(c) = cand {
+                if best.is_none_or(|b| c.0 < b.0) {
+                    best = Some(c);
+                }
             }
         }
+    }
+    if let Some((_, focus_type, eid)) = best {
+        return Some(FocusCandidate {
+            x: tile_x,
+            y: tile_y,
+            focus_type,
+            event_id: Some(eid),
+            npc_id: None,
+            name: display_name,
+            dist_sq: 1,
+        });
+    }
+
+    // 4. 이벤트 없더라도 SF 오브젝트/라벨이 붙은 타일이면 자동 Look
+    if is_sf_object_tile(tile_id) {
+        return Some(FocusCandidate {
+            x: tile_x,
+            y: tile_y,
+            focus_type: FocusType::Look,
+            event_id: None,
+            npc_id: None,
+            name: display_name,
+            dist_sq: 1,
+        });
     }
 
     None

@@ -51,6 +51,12 @@ pub struct NPCSpawn {
 pub struct MapData {
     /// 맵 ID
     pub map_id: u32,
+    /// 맵 표시 이름 (상단 상태 바 출력용)
+    #[serde(default)]
+    pub location_name: String,
+    /// 플레이어 기본 스폰 좌표 (미지정 시 맵 중앙)
+    #[serde(default)]
+    pub spawn_pos: Option<(u32, u32)>,
     /// 맵 너비 (타일 수)
     pub width: u32,
     /// 맵 높이 (타일 수)
@@ -61,6 +67,9 @@ pub struct MapData {
     pub events: Vec<MapEvent>,
     /// NPC 스폰 리스트
     pub npcs: Vec<NPCSpawn>,
+    /// 특정 타일 좌표의 커스텀 포커스 표시 이름
+    #[serde(skip)]
+    pub tile_labels: std::collections::HashMap<(u32, u32), String>,
 }
 
 impl MapData {
@@ -70,12 +79,20 @@ impl MapData {
         let tiles = vec![vec![0; width as usize]; height as usize];
         Self {
             map_id,
+            location_name: String::new(),
+            spawn_pos: None,
             width,
             height,
             tiles,
             events: Vec::new(),
             npcs: Vec::new(),
+            tile_labels: std::collections::HashMap::new(),
         }
+    }
+
+    /// 특정 좌표에 등록된 커스텀 포커스 라벨 조회
+    pub fn label_for_tile(&self, x: u32, y: u32) -> Option<&str> {
+        self.tile_labels.get(&(x, y)).map(|s| s.as_str())
     }
 
     /// 타일 ID 가져오기

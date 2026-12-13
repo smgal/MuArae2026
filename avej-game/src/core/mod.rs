@@ -13,7 +13,8 @@ pub use config::*;
 use crate::core::game_state::GameState;
 use crate::resources::time_events::TimeEvents;
 use crate::resources::{
-    ActiveEvents, BookReaderState, DialogueState, EquippedItem, EventFlags, ScreenColorMask,
+    ActiveEvents, BookReaderState, DialogueState, EquippedItem, EventFlags, MysteryState,
+    ScreenColorMask,
 };
 use crate::systems::{
     camera::camera_follow_player_system, map_renderer::setup_map_system,
@@ -34,6 +35,8 @@ impl Plugin for GamePlugin {
             .insert_resource(DialogueState::default())
             .insert_resource(BookReaderState::default())
             .insert_resource(EquippedItem::default())
+            .insert_resource(MysteryState::default())
+            .insert_resource(crate::systems::telemetry_fx::TelemetryPulseQueue::default())
             .insert_resource(Time::<Fixed>::from_hz(config::TARGET_FPS as f64))
             .insert_resource(crate::resources::MapTransition::default())
             .insert_resource(crate::components::FocusCache::default())
@@ -72,6 +75,7 @@ impl Plugin for GamePlugin {
                     crate::systems::tile_animation::tile_animation_system,
                     crate::systems::focus_system::focus_detection_system,
                     crate::systems::focus_highlight::focus_highlight_system,
+                    crate::systems::telemetry_fx::telemetry_pulse_system,
                     update_map_tiles_system,
                 ),
             )

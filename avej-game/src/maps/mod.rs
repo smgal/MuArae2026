@@ -3,47 +3,59 @@ use crate::ui::console::ActionLog;
 use bevy::prelude::*;
 
 /// Map Script Interface
-/// A trait that defines the logic for a specific map.
-/// Implementations handle events, initialization, and NPC dialogues.
+/// 각 맵의 초기화, 타일 이벤트, NPC 대화, 도구 사용, 증거 제시를 처리한다.
 pub trait MapScript: Send + Sync {
-    /// Called when the map is loaded.
-    /// Use this to play BGM, show initial messages, or register time events.
+    /// 맵이 로드될 때 호출
     fn on_load(&mut self, world: &mut World);
 
-    /// Called when the map is unloaded.
-    /// Use for cleanup if necessary.
+    /// 맵이 언로드될 때 호출
     fn on_unload(&mut self, _world: &mut World) {}
 
-    /// Called when a map event is triggered (e.g., Look, Search, Open, Touch).
-    /// event_id: The ID of the event from map data.
+    /// 맵 이벤트 트리거 시 호출 (On, Open, Read, Search, Action, Time)
     fn on_event(&mut self, world: &mut World, event_type: EventType, event_id: i32);
 
-    /// Called when talking to an NPC.
-    /// npc_id: The NpcId component value of the NPC.
-    /// question: The keyword or phrase the player is saying (e.g., "hello", "name").
-    /// Returns: Some(response_text) if handled, None if default behavior should occur.
+    /// NPC와 대화 시 호출
     fn on_talk(&mut self, _world: &mut World, _npc_id: i32, _question: &str) -> Option<String> {
+        None
+    }
+
+    /// 손에 든 도구/장비를 포커스 대상(또는 빈 공간)에 [A]로 사용했을 때 호출.
+    /// 처리되었으면 `true`를 반환하고, 기본 동작(문 열기 등)으로 넘기려면 `false` 반환.
+    fn on_use_item(
+        &mut self,
+        _world: &mut World,
+        _item_id: u32,
+        _target_pos: Option<(u32, u32)>,
+        _npc_id: Option<u32>,
+    ) -> bool {
+        false
+    }
+
+    /// 대화 중 손에 든 물건을 증거로 `[제시]`하거나 기압계로 `[측정]`했을 때 호출.
+    fn on_present_item(
+        &mut self,
+        _world: &mut World,
+        _npc_id: i32,
+        _item_id: u32,
+    ) -> Option<String> {
         None
     }
 }
 
-/// 마지막으로 On 트리거를 평가한 플레이어 타일 위치 (이동 감지용).
-/// 이전의 `static mut` 전역 상태를 대체한다 — 리소스이므로 맵 전환/재시작 시 함께 리셋된다.
+/// 마지막으로 On 트리거를 평가한 플레이어 타일 위치 (이동 감지용)
 #[derive(Resource, Default)]
 pub struct LastTriggerTile(pub Option<(u32, u32)>);
 
-/// Resource to hold the currently active map script.
+/// 현재 활성 맵 스크립트 리소스
 #[derive(Resource)]
 pub struct CurrentMapScript(pub Box<dyn MapScript>);
 
 impl Default for CurrentMapScript {
     fn default() -> Self {
-        // Default empty script to avoid crashes if no map is loaded
         CurrentMapScript(Box::new(EmptyMapScript))
     }
 }
 
-/// A default empty map script that does nothing.
 struct EmptyMapScript;
 
 impl MapScript for EmptyMapScript {
@@ -51,34 +63,244 @@ impl MapScript for EmptyMapScript {
     fn on_event(&mut self, _world: &mut World, _event_type: EventType, _event_id: i32) {}
 }
 
+pub mod demo;
 pub mod map01;
 pub mod map02;
 pub mod map03;
 
-/// Exclusive startup system to load the initial map script (Map 01).
-/// This runs after standard startup systems to apply map-specific logic.
+/// Startup 전용 시스템: SF 추리 데모 『잔압 04: 숨의 감속』 Map 1 로드
 pub fn setup_initial_map_exclusive(world: &mut World) {
-    // Initialize empty MapData resource first
     let mut map_data = crate::resources::MapData::default();
     map_data.map_id = 1;
     world.insert_resource(map_data);
 
-    // Create Map01 Script
-    let mut script = Box::new(map01::Map01Script);
-
-    // Trigger on_load (will populate MapData)
+    let mut script = demo::create_demo_script(1);
     script.on_load(world);
-
-    // Store in Resource
     world.insert_resource(CurrentMapScript(script));
 
-    // Log
     if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
         action_log.add_monolog_message(
-            "어두운 청색 계통의 {단색의 세계}가 펼쳐져 있다. [F1] 도움말 · [F2] 색조 전환"
+            "=== 『잔압 04: 숨의 감속』 — 제4 기압구역 야간 순찰 (03:25) ===".to_string(),
+        );
+        action_log.add_monolog_message(
+            "03:40 정기 실험을 앞둔 수석 공학자 {베른}의 부탁으로 구역 {순찰}에 나섰다. 먼저 북서쪽 해부실의 {베른} 박사와 남서쪽 휴게실의 {엘렌}을 만나 보자."
+                .to_string(),
+        );
+        action_log.add_monolog_message(
+            "[방향키] 이동 · [Q/S/W] 탐색 · [A] 실행 · [Z] 도구 전환 (수첩/기압계/거울) · [F1] 도움말"
                 .to_string(),
         );
     }
+}
+
+/// 현재 플레이어가 손에 든 아이템의 ID를 반환하는 헬퍼
+pub fn get_equipped_item_id(world: &mut World) -> Option<u32> {
+    use crate::components::{Inventory, Player};
+    use crate::resources::EquippedItem;
+
+    let eq_idx = world.resource::<EquippedItem>().index?;
+    world
+        .query_filtered::<&Inventory, With<Player>>()
+        .iter(world)
+        .next()
+        .and_then(|inv| inv.items.get(eq_idx).map(|i| i.item_id))
+}
+
+/// 지정한 책/문서 아이템을 `BookReaderState`로 로드하고 첫 페이지 키워드를 자동 수집
+fn open_book_for_item(world: &mut World, item_id: u32, enter_book_state: bool) {
+    use crate::core::game_state::GameState;
+    use crate::resources::{
+        BookReaderState, DialogueState, EventFlags, ItemRegistry, MysteryState,
+    };
+    use crate::ui::console::ConsoleLog;
+    use crate::ui::context_dock::{ContextDockState, ContextTab};
+
+    let mystery_snap = world.resource::<MysteryState>().clone();
+    let flags_snap = world.resource::<EventFlags>().flags.clone();
+    let flags_tmp = EventFlags { flags: flags_snap };
+    {
+        let mut br = world.resource_mut::<BookReaderState>();
+        br.open_item(item_id, &mystery_snap, &flags_tmp);
+    }
+    let first_lines = world.resource::<BookReaderState>().current_lines().to_vec();
+    {
+        let mut dlg = world.resource_mut::<DialogueState>();
+        for line in &first_lines {
+            let (_, kws) = crate::ui::console::parse_keyword_sections(
+                line,
+                crate::ui::console::LogColorType::Normal,
+                None,
+            );
+            for kw in kws {
+                dlg.discover_keyword(&kw);
+            }
+        }
+    }
+    if enter_book_state {
+        let item_name = world.resource::<ItemRegistry>().get_name(item_id);
+        world
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::BookReader);
+        world.resource_mut::<ContextDockState>().active_tab = ContextTab::Book;
+        world.resource_mut::<ContextDockState>().dirty = true;
+        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+            console.add_event_message(format!("> {{{}}}을(를) 펼쳤다.", item_name));
+        }
+    }
+}
+
+/// 데모 전체 상태 초기화 후 Map 1 재시작
+fn restart_demo_exclusive(world: &mut World) {
+    use crate::components::{Inventory, Item, Player};
+    use crate::core::game_state::GameState;
+    use crate::resources::item_registry::demo_items;
+    use crate::resources::{
+        DialogueState, EquippedItem, EventFlags, MapTransition, MysteryState, TimeEvents,
+    };
+    use crate::ui::console::{ActionLog, ConsoleLog, UnifiedLog};
+    use crate::ui::context_dock::{ContextDockState, ContextTab};
+
+    world.resource_mut::<MysteryState>().reset();
+    world.resource_mut::<EventFlags>().flags.clear();
+    world.resource_mut::<DialogueState>().reset_for_demo();
+    world.resource_mut::<EquippedItem>().index = None;
+    world.resource_mut::<TimeEvents>().events.clear();
+
+    // 로그 리셋
+    world.resource_mut::<ConsoleLog>().clear();
+    world.resource_mut::<ActionLog>().clear();
+    {
+        let mut u = world.resource_mut::<UnifiedLog>();
+        u.data.clear();
+        u.last_action_total = 0;
+        u.last_console_total = 0;
+    }
+
+    // 인벤토리 초기 장비 복원
+    let mut inv_q = world.query_filtered::<&mut Inventory, With<Player>>();
+    if let Some(mut inv) = inv_q.iter_mut(world).next() {
+        inv.items.clear();
+        inv.add_item(Item::new(demo_items::CASE_DOSSIER, 0, 0));
+        inv.add_item(Item::new(demo_items::BAROMETER, 0, 0));
+        inv.add_item(Item::new(demo_items::PRISM_MIRROR, 0, 0));
+    }
+
+    world
+        .resource_mut::<NextState<GameState>>()
+        .set(GameState::Exploring);
+    {
+        let mut dock = world.resource_mut::<ContextDockState>();
+        dock.active_tab = ContextTab::HeldItems;
+        dock.dirty = true;
+    }
+
+    world.resource_mut::<MapTransition>().schedule(1, None);
+    execute_pending_map_transition(world);
+
+    if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+        action_log.add_monolog_message(
+            "=== 03:25 — 제4 기압구역 야간 순찰을 처음부터 다시 시작한다 ===".to_string(),
+        );
+        action_log.add_monolog_message(
+            "북서쪽 해부실의 {베른} 박사와 남서쪽 휴게실의 {엘렌}을 만나 구역 상태를 점검하자."
+                .to_string(),
+        );
+    }
+}
+
+/// 예약된 `MapTransition`을 실제로 실행 (기존 엔티티 제거 -> 새 MapScript 로드 -> 타일/NPC 재스폰 -> 플레이어·카메라 스냅)
+pub fn execute_pending_map_transition(world: &mut World) {
+    use crate::components::{
+        FocusCache, FocusHighlight, FocusTarget, MainCamera, MapEntity, Player, TilePosition,
+    };
+    use crate::core::config::{TILE_HEIGHT, TILE_WIDTH};
+    use crate::resources::tile_sheet::TileSheet;
+    use crate::resources::{MapData, MapTransition, ScreenColorMask, TimeEvents};
+    use crate::systems::map_renderer::{render_map_tiles, spawn_npcs};
+
+    let (target_map_id, target_pos) = {
+        let mut tr = world.resource_mut::<MapTransition>();
+        let Some(id) = tr.target_map_id.take() else {
+            return;
+        };
+        (id, tr.target_position.take())
+    };
+
+    // 1. 기존 스크립트 언로드
+    world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
+        script_res.0.on_unload(world);
+    });
+
+    // 2. 기존 맵 타일·그림자·NPC·포커스 엔티티 정리
+    let to_despawn: Vec<Entity> = world
+        .query_filtered::<Entity, Or<(With<MapEntity>, With<FocusTarget>, With<FocusHighlight>)>>()
+        .iter(world)
+        .collect();
+    for entity in to_despawn {
+        world.despawn(entity);
+    }
+
+    // 3. 포커스·트리거·시간 이벤트 리셋
+    world.resource_mut::<FocusCache>().clear_manual();
+    world.resource_mut::<FocusCache>().last_player_tile = None;
+    world.resource_mut::<LastTriggerTile>().0 = None;
+    world.resource_mut::<TimeEvents>().events.clear();
+
+    // 4. 새 MapData 및 새 MapScript 로드
+    {
+        let mut md = world.resource_mut::<MapData>();
+        *md = MapData::default();
+        md.map_id = target_map_id;
+    }
+
+    let mut new_script = demo::create_demo_script(target_map_id);
+    new_script.on_load(world);
+    world.insert_resource(CurrentMapScript(new_script));
+
+    // 5. 새 맵 타일 & NPC 스폰 (World Commands 직접 실행)
+    let map_snapshot = world.resource::<MapData>().clone();
+    let color_mask = world.resource::<ScreenColorMask>().color;
+    let tile_sheet_clone = world.get_resource::<TileSheet>().cloned();
+
+    // Images를 불변 참조하면서 spawn하기 위해 CommandQueue 사용
+    let mut queue = bevy::ecs::world::CommandQueue::default();
+    {
+        let images = world.resource::<Assets<Image>>();
+        let mut commands = Commands::new(&mut queue, world);
+        render_map_tiles(
+            &mut commands,
+            &map_snapshot,
+            tile_sheet_clone.as_ref(),
+            images,
+            color_mask,
+        );
+        spawn_npcs(&mut commands, &map_snapshot);
+    }
+    queue.apply(world);
+
+    // 6. 플레이어 위치 이동 + 카메라 즉시 스냅
+    let (tx, ty) = target_pos
+        .or(map_snapshot.spawn_pos)
+        .unwrap_or((map_snapshot.width / 2, map_snapshot.height / 2));
+    let world_x = tx as f32 * TILE_WIDTH + TILE_WIDTH / 2.0;
+    let world_y = (map_snapshot.height - ty - 1) as f32 * TILE_HEIGHT + TILE_HEIGHT / 2.0;
+
+    let mut player_q = world.query_filtered::<(&mut Transform, &mut TilePosition), With<Player>>();
+    if let Some((mut trans, mut tile_pos)) = player_q.iter_mut(world).next() {
+        trans.translation.x = world_x;
+        trans.translation.y = world_y;
+        tile_pos.x = tx;
+        tile_pos.y = ty;
+    }
+
+    let mut cam_q = world.query_filtered::<&mut Transform, (With<MainCamera>, Without<Player>)>();
+    if let Some(mut cam_trans) = cam_q.iter_mut(world).next() {
+        cam_trans.translation.x = world_x;
+        cam_trans.translation.y = world_y;
+    }
+
+    // 마지막 트리거 타일 기록 (진입 즉시 출발 포탈이 재발동되는 루프 방지)
+    world.resource_mut::<LastTriggerTile>().0 = Some((tx, ty));
 }
 
 /// 통합 입력·상태·맵 트리거 디스패치 시스템 (PreUpdate, Exclusive)
@@ -87,12 +309,28 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     use crate::components::{FocusCache, FocusType, Inventory, Player, TilePosition};
     use crate::core::game_state::GameState;
     use crate::resources::{
-        BookReaderState, DialogueState, EquippedItem, EventType, ItemRegistry, ScreenColorMask,
+        BookReaderState, DialogueState, EquippedItem, EventType, ItemRegistry, MysteryState,
+        ScreenColorMask,
     };
     use crate::ui::console::ConsoleLog;
     use crate::ui::context_dock::{ContextDockState, ContextTab};
     use crate::ui::input::{ButtonAction, UiActionQueue};
     use crate::ui::inventory::InventoryModalState;
+
+    // 0. 보류 중인 데모 재시작 / 맵 전환 선처리
+    if world.resource::<MysteryState>().pending_restart {
+        world.resource_mut::<MysteryState>().pending_restart = false;
+        restart_demo_exclusive(world);
+        return;
+    }
+    if world
+        .resource::<crate::resources::MapTransition>()
+        .target_map_id
+        .is_some()
+    {
+        execute_pending_map_transition(world);
+        return;
+    }
 
     let current_state = *world.resource::<State<GameState>>().get();
 
@@ -103,7 +341,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         .drain(..)
         .collect();
 
-    // 2. 전역 유틸리티 키 읽기 ([F2] 색조 전환은 모든 상태에서 허용)
+    // 2. 전역 및 상태별 키 입력 읽기
     let (
         key_f2,
         key_f1,
@@ -116,6 +354,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         key_enter,
         key_space,
         key_z,
+        key_tab,
         key_shift,
         key_pgup,
         key_pgdn,
@@ -135,6 +374,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             kb.just_pressed(KeyCode::Enter),
             kb.just_pressed(KeyCode::Space),
             kb.just_pressed(KeyCode::KeyZ),
+            kb.just_pressed(KeyCode::Tab),
             kb.pressed(KeyCode::ShiftLeft) || kb.pressed(KeyCode::ShiftRight),
             kb.just_pressed(KeyCode::PageUp),
             kb.just_pressed(KeyCode::PageDown),
@@ -155,10 +395,12 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     let mut act_cycle_focus: isize = 0;
     let mut act_cycle_equip: isize = 0;
     let mut act_dialogue_submit = false;
+    let mut act_dialogue_present = false;
     let mut act_dialogue_close = false;
     let mut act_book_prev = false;
     let mut act_book_next = false;
     let mut act_book_close = false;
+    let mut act_restart = false;
 
     for action in ui_actions {
         match action {
@@ -174,10 +416,25 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             ButtonAction::CycleFocusNext => act_cycle_focus = 1,
             ButtonAction::CycleEquippedNext => act_cycle_equip = 1,
             ButtonAction::SelectEquipped(opt_idx) => {
+                let already_selected = world.resource::<EquippedItem>().index == opt_idx;
                 world.resource_mut::<EquippedItem>().index = opt_idx;
                 world.resource_mut::<ContextDockState>().dirty = true;
+                // 이미 손에 든 책을 한 번 더 클릭하면 즉시 열람(BookReader) 진입!
+                if already_selected && current_state == GameState::Exploring {
+                    if let Some(item_id) = get_equipped_item_id(world) {
+                        if world.resource::<ItemRegistry>().is_book(item_id) {
+                            open_book_for_item(world, item_id, true);
+                        }
+                    }
+                }
             }
             ButtonAction::SwitchContextTab(tab) => {
+                if tab == ContextTab::Book {
+                    let target_book = get_equipped_item_id(world)
+                        .filter(|&id| world.resource::<ItemRegistry>().is_book(id))
+                        .unwrap_or(crate::resources::item_registry::demo_items::CASE_DOSSIER);
+                    open_book_for_item(world, target_book, false);
+                }
                 let mut dock = world.resource_mut::<ContextDockState>();
                 dock.active_tab = tab;
                 dock.dirty = true;
@@ -192,11 +449,13 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                     ));
                 }
             }
+            ButtonAction::DialoguePresentEquipped => act_dialogue_present = true,
             ButtonAction::DialogueSubmit => act_dialogue_submit = true,
             ButtonAction::DialogueClose => act_dialogue_close = true,
             ButtonAction::BookPrevPage => act_book_prev = true,
             ButtonAction::BookNextPage => act_book_next = true,
             ButtonAction::BookClose => act_book_close = true,
+            ButtonAction::RestartDemo => act_restart = true,
             ButtonAction::InventorySelect(idx) => {
                 let mut ms = world.resource_mut::<InventoryModalState>();
                 ms.selected_index = idx;
@@ -218,6 +477,11 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                     .set(GameState::Exploring);
             }
         }
+    }
+
+    if act_restart {
+        restart_demo_exclusive(world);
+        return;
     }
 
     // [F2] 표준 4종 단색 CRT 색감 순환 (전역 허용)
@@ -246,7 +510,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         return;
     }
 
-    // 모달 토글 ([I] 가방 / [F1] 도움말) — Exploring에서 열기, 해당 모달에서 닫기
+    // 모달 토글 ([I] 가방 / [F1] 도움말)
     if act_toggle_inv || (current_state == GameState::Exploring && key_i) {
         if current_state == GameState::InventoryModal {
             world
@@ -275,7 +539,6 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         }
     }
 
-    // 모달이 열려 있으면 월드/대화/책 로직 중단
     if matches!(
         current_state,
         GameState::InventoryModal | GameState::HelpModal
@@ -292,6 +555,58 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                 .set(GameState::Exploring);
             if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
                 console.add_event_message("> 대화를 마쳤다.".to_string());
+            }
+            return;
+        }
+
+        // 대화 중에도 [Tab] 또는 [Z] 버튼으로 제시할 증거품 순환 가능
+        if key_tab || act_cycle_equip != 0 {
+            let inv_len = world
+                .query_filtered::<&Inventory, With<Player>>()
+                .iter(world)
+                .next()
+                .map(|inv| inv.items.len())
+                .unwrap_or(0);
+            let mut eq = world.resource_mut::<EquippedItem>();
+            if key_shift {
+                eq.cycle_prev(inv_len);
+            } else {
+                eq.cycle_next(inv_len);
+            }
+            world.resource_mut::<ContextDockState>().dirty = true;
+        }
+
+        // [제시: <손에 든 물건>] 또는 [측정: 청동 기압계] 처리
+        if act_dialogue_present {
+            let (npc_id, npc_name) = {
+                let dlg = world.resource::<DialogueState>();
+                (dlg.npc_id, dlg.npc_name.clone())
+            };
+            if let (Some(nid), Some(item_id)) = (npc_id, get_equipped_item_id(world)) {
+                let item_name = world.resource::<ItemRegistry>().get_name(item_id);
+                if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    let verb = if item_id == crate::resources::item_registry::demo_items::BAROMETER
+                    {
+                        "측정"
+                    } else {
+                        "제시"
+                    };
+                    console.add_event_message(format!("> [{}] {}", verb, item_name));
+                }
+                let response =
+                    world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
+                        script_res.0.on_present_item(world, nid as i32, item_id)
+                    });
+                if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                    match response {
+                        Some(reply) => console.add_message(format!("{}: \"{}\"", npc_name, reply)),
+                        None => console.add_message(format!(
+                            "{}: \"그 '{}'이(가) 나랑 무슨 상관이지?\"",
+                            npc_name, item_name
+                        )),
+                    }
+                }
+                world.resource_mut::<ContextDockState>().dirty = true;
             }
             return;
         }
@@ -334,7 +649,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                     match response {
                         Some(reply) => console.add_message(format!("{}: \"{}\"", npc_name, reply)),
                         None => console.add_message(format!(
-                            "{}: \"'{}'에 대해서는 잘 모르겠군.\"",
+                            "{}: \"'{}'에 대해서는 따로 할 말이 없어.\"",
                             npc_name, question
                         )),
                     }
@@ -351,25 +666,50 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                 .resource_mut::<NextState<GameState>>()
                 .set(GameState::Exploring);
             if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                console.add_event_message("> 책을 다시 덮었다.".to_string());
+                console.add_event_message("> 기록을 덮었다.".to_string());
             }
             return;
         }
         if key_pgup || key_left || act_book_prev {
-            world.resource_mut::<BookReaderState>().prev_page();
+            if world.resource_mut::<BookReaderState>().prev_page() {
+                let book_snap = world.resource::<BookReaderState>().current_lines().to_vec();
+                let mut dlg = world.resource_mut::<DialogueState>();
+                for line in &book_snap {
+                    let (_, kws) = crate::ui::console::parse_keyword_sections(
+                        line,
+                        crate::ui::console::LogColorType::Normal,
+                        None,
+                    );
+                    for kw in kws {
+                        dlg.discover_keyword(&kw);
+                    }
+                }
+            }
             world.resource_mut::<ContextDockState>().dirty = true;
             return;
         }
         if key_pgdn || key_right || key_space || key_enter || act_book_next || act_primary {
             let advanced = world.resource_mut::<BookReaderState>().next_page();
             if advanced {
+                let book_snap = world.resource::<BookReaderState>().current_lines().to_vec();
+                let mut dlg = world.resource_mut::<DialogueState>();
+                for line in &book_snap {
+                    let (_, kws) = crate::ui::console::parse_keyword_sections(
+                        line,
+                        crate::ui::console::LogColorType::Normal,
+                        None,
+                    );
+                    for kw in kws {
+                        dlg.discover_keyword(&kw);
+                    }
+                }
                 world.resource_mut::<ContextDockState>().dirty = true;
             } else {
                 world
                     .resource_mut::<NextState<GameState>>()
                     .set(GameState::Exploring);
                 if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                    console.add_event_message("> 마지막 페이지를 읽고 책을 덮었다.".to_string());
+                    console.add_event_message("> 마지막 페이지를 읽고 기록을 덮었다.".to_string());
                 }
             }
             return;
@@ -378,7 +718,6 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     }
 
     // ==================== EXPLORING 상태 처리 ====================
-    // Esc: 수동 포커스 해제
     if key_esc {
         world.resource_mut::<FocusCache>().clear_manual();
     }
@@ -423,7 +762,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             .cycle_delta(act_cycle_focus);
     }
 
-    // --- On Trigger (타일 진입) ---
+    // --- On Trigger (타일 진입) + 이동 시 폐압 ΔP 미세 소모 ---
     let mut triggers = Vec::new();
     let player_pos = world
         .query_filtered::<&TilePosition, With<Player>>()
@@ -436,6 +775,13 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             .get_resource_or_insert_with(LastTriggerTile::default)
             .0;
         if last_pos != Some((px, py)) {
+            if last_pos.is_some() {
+                if let Some(warn_msg) = world.resource_mut::<MysteryState>().on_player_step() {
+                    if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                        console.add_event_message(format!("> [주의] {}", warn_msg));
+                    }
+                }
+            }
             if let Some(map_data) = world.get_resource::<crate::resources::MapData>() {
                 for event in &map_data.events {
                     if event.pos == (px, py) && event.event_type == EventType::On {
@@ -454,7 +800,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     let mut focus_pos = None;
 
     if universal_action {
-        let (ftype, eid, npc_id, tname, ltarget) = {
+        let (ftype, eid, npc_id, tname, ltarget, manual_mode) = {
             let fc = world.resource::<FocusCache>();
             (
                 fc.focus_type,
@@ -462,78 +808,111 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
                 fc.npc_id,
                 fc.target_name.clone(),
                 fc.last_target,
+                fc.manual_mode,
             )
         };
         focus_pos = ltarget;
 
-        match ftype {
-            FocusType::Action => {
-                if let Some(id) = eid {
-                    triggers.push((EventType::Action, id));
-                }
-            }
-            FocusType::Search => {
-                if let Some(id) = eid {
-                    triggers.push((EventType::Search, id));
-                } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                    console.add_event_message(format!(
-                        "> {}을(를) 찾아보았지만 특별히 눈에 띄는 것이 없다.",
-                        tname
-                    ));
-                }
-            }
-            FocusType::Look => {
-                if let Some(id) = eid {
-                    triggers.push((EventType::Read, id));
-                } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                    console.add_event_message(format!(
-                        "> {}을(를) 좀 더 자세히 살펴보았다. 평범해 보인다.",
-                        tname
-                    ));
-                }
-            }
-            FocusType::Open => {
-                if let Some(id) = eid {
-                    triggers.push((EventType::Open, id));
+        // 1) 손에 든 도구(is_tool)가 있고 수동 대화([W]) 모드가 아닐 때 도구 우선 시도
+        let equipped_id = get_equipped_item_id(world);
+        let is_tool = equipped_id
+            .map(|id| world.resource::<ItemRegistry>().is_tool(id))
+            .unwrap_or(false);
+
+        let mut handled_by_tool = false;
+        if let Some(item_id) = equipped_id {
+            if is_tool && manual_mode != Some(FocusType::Talk) {
+                // NPC를 향한 경우: 청동 기압계만 직접 측정, 그 외 도구는 대화로 넘김
+                let try_tool = if ftype == FocusType::Talk {
+                    item_id == crate::resources::item_registry::demo_items::BAROMETER
                 } else {
-                    auto_toggle_door = true;
-                }
-            }
-            FocusType::Talk => {
-                if let Some(nid) = npc_id {
-                    talk_start = Some((nid, tname));
-                }
-            }
-            FocusType::None => {
-                // 포커스 없을 때: 손에 든 물건 사용 (책이면 BookReader 진입!)
-                let equipped_item_id = {
-                    let eq_idx = world.resource::<EquippedItem>().index;
-                    eq_idx.and_then(|idx| {
-                        world
-                            .query_filtered::<&Inventory, With<Player>>()
-                            .iter(world)
-                            .next()
-                            .and_then(|inv| inv.items.get(idx).map(|i| i.item_id))
-                    })
+                    true
                 };
-                if let Some(item_id) = equipped_item_id {
-                    let is_book = world.resource::<ItemRegistry>().is_book(item_id);
-                    let item_name = world.resource::<ItemRegistry>().get_name(item_id);
-                    if is_book {
-                        world.resource_mut::<BookReaderState>().current_page = 0;
-                        world
-                            .resource_mut::<NextState<GameState>>()
-                            .set(GameState::BookReader);
-                        world.resource_mut::<ContextDockState>().active_tab = ContextTab::Book;
-                        world.resource_mut::<ContextDockState>().dirty = true;
-                        if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
-                            console.add_event_message(format!("> {{{}}}을(를) 펼쳤다.", item_name));
+                if try_tool {
+                    handled_by_tool =
+                        world.resource_scope(|world, mut script_res: Mut<CurrentMapScript>| {
+                            script_res.0.on_use_item(world, item_id, focus_pos, npc_id)
+                        });
+                    if handled_by_tool {
+                        // 월드 공간 1비트 텔레메트리 펄스 자동 발사
+                        use crate::resources::item_registry::demo_items;
+                        use crate::systems::telemetry_fx::{PulseKind, TelemetryPulseQueue};
+                        let pulse_kind = match item_id {
+                            demo_items::BAROMETER => Some(PulseKind::Barometer),
+                            demo_items::TUNING_ROD => Some(PulseKind::Acoustic),
+                            demo_items::PRISM_MIRROR => Some(PulseKind::Prism),
+                            _ => None,
+                        };
+                        if let Some(kind) = pulse_kind {
+                            if let Some((tx, ty)) = focus_pos.or(player_pos) {
+                                if let Some(mut q) = world.get_resource_mut::<TelemetryPulseQueue>()
+                                {
+                                    q.push(tx, ty, kind);
+                                }
+                            }
                         }
+                    }
+                }
+            }
+        }
+
+        if !handled_by_tool {
+            match ftype {
+                FocusType::Action => {
+                    if let Some(id) = eid {
+                        triggers.push((EventType::Action, id));
+                    }
+                }
+                FocusType::Search => {
+                    if let Some(id) = eid {
+                        triggers.push((EventType::Search, id));
                     } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
                         console.add_event_message(format!(
-                            "> 손에 든 {}을(를) 사용할 대상이 주변에 없다.",
-                            item_name
+                            "> {}을(를) 찾아보았지만 특별히 눈에 띄는 것이 없다.",
+                            tname
                         ));
+                    }
+                }
+                FocusType::Look => {
+                    if let Some(id) = eid {
+                        triggers.push((EventType::Read, id));
+                    } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                        console.add_event_message(format!(
+                            "> {}을(를) 좀 더 자세히 살펴보았다. 평범해 보인다.",
+                            tname
+                        ));
+                    }
+                }
+                FocusType::Open => {
+                    if let Some(id) = eid {
+                        triggers.push((EventType::Open, id));
+                    } else {
+                        auto_toggle_door = true;
+                    }
+                }
+                FocusType::Talk => {
+                    if let Some(nid) = npc_id {
+                        talk_start = Some((nid, tname));
+                    }
+                }
+                FocusType::None => {
+                    // 포커스 없을 때: 손에 든 책 열람 또는 도구 빈공간 사용
+                    if let Some(item_id) = equipped_id {
+                        let is_book = world.resource::<ItemRegistry>().is_book(item_id);
+                        let item_name = world.resource::<ItemRegistry>().get_name(item_id);
+                        if is_book {
+                            open_book_for_item(world, item_id, true);
+                        } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                            console.add_event_message(format!(
+                                "> 손에 든 {}을(를) 사용할 대상이 주변에 없다.",
+                                item_name
+                            ));
+                        }
+                    } else if let Some(mut console) = world.get_resource_mut::<ConsoleLog>() {
+                        console.add_event_message(
+                            "> 주변을 둘러보았다. [Q] 보기 / [S] 찾기 / [W] 대화 / [Z] 도구 선택."
+                                .to_string(),
+                        );
                     }
                 }
             }
@@ -570,7 +949,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
         }
     }
 
-    // --- 대화 시작 처리 (GameState::Dialogue 진입 + 인사말 전송) ---
+    // --- 대화 시작 처리 ---
     if let Some((npc_id, npc_name)) = talk_start {
         world
             .resource_mut::<DialogueState>()
@@ -600,6 +979,34 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             }
         });
     }
+
+    // --- 최초 시간 가속(55 bar -> 2x) 도달 시 서스펜스 자각 로그 ---
+    let trigger_dilation_notice = {
+        let mut ms = world.resource_mut::<MysteryState>();
+        if ms.ambient_pressure >= 55.0 && !ms.noticed_time_dilation {
+            ms.noticed_time_dilation = true;
+            true
+        } else {
+            false
+        }
+    };
+    if trigger_dilation_notice {
+        if let Some(mut action_log) = world.get_resource_mut::<ActionLog>() {
+            action_log.add_monolog_message(
+                "공기가 눈에 띄게 묵직해졌다(55 bar). 가슴 속 아르곤의 흐름이 느려지고—외부 시계가 체감보다 2배 빠르게 돌아가기 시작했다."
+                    .to_string(),
+            );
+        }
+    }
+
+    // --- 스크립트 실행 중 예약된 맵 전환 즉시 반영 ---
+    if world
+        .resource::<crate::resources::MapTransition>()
+        .target_map_id
+        .is_some()
+    {
+        execute_pending_map_transition(world);
+    }
 }
 
 /// 공통: 맵 데이터(ASCII, 이벤트, NPC)를 받아서 MapData 리소스를 초기화하는 함수
@@ -611,11 +1018,8 @@ pub fn load_map_data_common(
 ) {
     use crate::resources::{MapData, MapEvent, NPCSpawn};
 
-    // 1. Parse ASCII Parsing
     let mut tiles: Vec<Vec<u32>> = Vec::new();
     let height = map_ascii.len();
-
-    // 최대 너비 계산
     let width = map_ascii
         .iter()
         .map(|row| row.chars().count())
@@ -627,14 +1031,12 @@ pub fn load_map_data_common(
         for ch in row.chars() {
             row_tiles.push(char_to_tile_id(ch));
         }
-        // 너비 맞추기 (Padding)
         while row_tiles.len() < width {
             row_tiles.push(0);
         }
         tiles.push(row_tiles);
     }
 
-    // 2. Events 생성
     let events: Vec<MapEvent> = raw_events
         .iter()
         .map(|(x, y, event_type, id, flag)| MapEvent {
@@ -645,7 +1047,6 @@ pub fn load_map_data_common(
         })
         .collect();
 
-    // 3. NPC 생성
     let npcs: Vec<NPCSpawn> = raw_npcs
         .iter()
         .map(|(x, y, char_type, name)| NPCSpawn {
@@ -655,20 +1056,18 @@ pub fn load_map_data_common(
         })
         .collect();
 
-    // 4. MapData 리소스 업데이트
     if let Some(mut map_data) = world.get_resource_mut::<MapData>() {
         map_data.tiles = tiles;
         map_data.events = events;
         map_data.npcs = npcs;
         map_data.width = width as u32;
         map_data.height = height as u32;
+        map_data.tile_labels.clear();
     }
 }
 
-/// Convert Unicode character to tile ID
-/// Mapping: ASCII → WideString → Tile ID
+/// Convert Unicode character to tile ID (원작 타일 + SF 데모 Row 10 타일)
 pub fn char_to_tile_id(c: char) -> u32 {
-    // 간단한 매핑만 유지하고 복잡한 건 상수를 참조
     match c {
         // Floors
         '　' => 0,
@@ -689,7 +1088,7 @@ pub fn char_to_tile_id(c: char) -> u32 {
         '＜' => 23,
         '≪' => 25,
 
-        // Doors
+        // Doors & Windows
         'Ｎ' => 42,
         '＃' => 36,
         '３' => 37,
@@ -699,7 +1098,7 @@ pub fn char_to_tile_id(c: char) -> u32 {
         '１' => 41,
         '□' => 44,
 
-        // Objects
+        // Legacy Objects
         '♧' => 54,
         'Ⅱ' => 55,
         '∂' => 56,
@@ -732,6 +1131,25 @@ pub fn char_to_tile_id(c: char) -> u32 {
         '↗' => 15,
         '↙' => 16,
         '↘' => 17,
+
+        // SF Demo Objects & Conduits (Row 10: 180..196)
+        '＠' => 180, // 아르곤 폐 통 보관대
+        '＆' => 181, // 아르곤 충전 콘솔
+        '†' => 182,  // 베른의 정지된 동체
+        '◎' => 183,  // 해부용 반사경
+        '○' => 184,  // 세슘 벽시계
+        '≡' => 185,  // 배출 환기구
+        '⊕' => 186,  // 기압 배관 밸브
+        '☆' => 187,  // 금박 기억 공명기
+        '●' => 188,  // 아르곤 대형 저장조
+        '■' => 189,  // 보안 CRT 단말
+        '門' => 190, // 봉인 격벽 에어락 (닫힘)
+        '開' => 191, // 열린 격벽 에어락
+        '▽' => 192,  // 지하 해치 (닫힘)
+        '▼' => 193,  // 지하 해치 (열림)
+        '─' => 194,  // 가로 기압 바닥 배관
+        '★' => 195,  // 금박 작업대
+        '│' => 196,  // 세로 기압 바닥 배관
 
         _ => 0,
     }

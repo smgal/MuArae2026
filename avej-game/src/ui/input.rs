@@ -20,11 +20,13 @@ pub enum ButtonAction {
     // 우측 스마트 컨텍스트 독
     SwitchContextTab(ContextTab),
     DialogueKeyword(String),
+    DialoguePresentEquipped,
     DialogueSubmit,
     DialogueClose,
     BookPrevPage,
     BookNextPage,
     BookClose,
+    RestartDemo,
 
     // 전역 유틸리티 & 모달
     ToggleInventory,

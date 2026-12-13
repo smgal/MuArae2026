@@ -6,6 +6,7 @@
 use crate::core::config::{UI_FONT_PATH, UI_FONT_SIZE};
 use crate::core::game_state::GameState;
 use crate::resources::{DialogueState, ScreenColorMask};
+use crate::ui::input::{ButtonAction, InputButton};
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
@@ -272,7 +273,7 @@ fn push_parsed_message(target: &mut LogData, msg: &ConsoleMessage, dialogue: &mu
             bar_type: msg.bar_type,
         });
         target.total_pushed += 1;
-        target.auto_scroll_delay = Some(2);
+        target.auto_scroll_delay = Some(3);
         target.trim_messages();
     }
 }
@@ -384,11 +385,12 @@ fn spawn_unified_message_row(
                     BackgroundColor(bar_color),
                 ));
 
-                // 텍스트 섹션 래퍼 (줄바꿈 지원)
+                // 텍스트 섹션 래퍼 (문단 내 줄바꿈은 3px, 문단 사이는 컨테이너 row_gap 12px로 구분)
                 row.spawn(Node {
                     flex_grow: 1.0,
                     flex_direction: FlexDirection::Row,
                     flex_wrap: FlexWrap::Wrap,
+                    row_gap: Val::Px(3.0),
                     align_items: AlignItems::Center,
                     ..default()
                 })
@@ -405,6 +407,7 @@ fn spawn_unified_message_row(
                         if section.is_keyword {
                             text_wrap
                                 .spawn((
+                                    Button,
                                     Node {
                                         padding: UiRect::horizontal(Val::Px(3.0)),
                                         margin: UiRect::horizontal(Val::Px(2.0)),
@@ -413,6 +416,9 @@ fn spawn_unified_message_row(
                                     },
                                     BackgroundColor(pal.text_keyword.with_alpha(0.18)),
                                     BorderColor::from(pal.text_keyword),
+                                    InputButton::standard(ButtonAction::DialogueKeyword(
+                                        section.text.clone(),
+                                    )),
                                 ))
                                 .with_children(|kw| {
                                     kw.spawn((
@@ -425,6 +431,19 @@ fn spawn_unified_message_row(
                                         TextColor(pal.text_keyword),
                                     ));
                                 });
+                        } else if message.sections.len() > 1 {
+                            // 키워드 배지가 섞인 줄은 단어 단위로 분할해 자연스럽게 줄바꿈되도록 한다
+                            for word in section.text.split_inclusive(' ') {
+                                text_wrap.spawn((
+                                    Text::new(word),
+                                    TextFont {
+                                        font: font_handle.clone(),
+                                        font_size: UI_FONT_SIZE,
+                                        ..default()
+                                    },
+                                    TextColor(color),
+                                ));
+                            }
                         } else {
                             text_wrap.spawn((
                                 Text::new(&section.text),
@@ -442,12 +461,18 @@ fn spawn_unified_message_row(
     });
 }
 
+/// 물리 픽셀 크기를 `inverse_scale_factor`로 논리 픽셀(`Val::Px`)로 변환해 최대 스크롤 거리를 계산한다.
+fn compute_max_scroll_logical(content_node: &ComputedNode, viewport_node: &ComputedNode) -> f32 {
+    let content_h = content_node.size().y * content_node.inverse_scale_factor();
+    let viewport_h = viewport_node.size().y * viewport_node.inverse_scale_factor();
+    (content_h - viewport_h).max(0.0)
+}
+
 /// 통합 로그 스크롤 시스템 (PageUp/PageDown + 마우스 휠)
 pub fn console_scroll_system(
     state: Res<State<GameState>>,
-    mut container_query: Query<(&mut Node, &Children), With<ConsoleScrollContainer>>,
-    node_query: Query<&ComputedNode>,
-    viewport_query: Query<&ComputedNode, With<ConsoleViewport>>,
+    mut container_query: Query<(&mut Node, &ComputedNode), With<ConsoleScrollContainer>>,
+    viewport_query: Query<&ComputedNode, (With<ConsoleViewport>, Without<ConsoleScrollContainer>)>,
     keyboard: Res<ButtonInput<KeyCode>>,
     mut wheel_reader: MessageReader<MouseWheel>,
 ) {
@@ -475,20 +500,12 @@ pub fn console_scroll_system(
         return;
     }
 
-    let viewport_height = viewport_query
-        .iter()
-        .next()
-        .map(|n| n.size().y)
-        .unwrap_or(0.0);
+    let Some(viewport_computed) = viewport_query.iter().next() else {
+        return;
+    };
 
-    for (mut node, children) in container_query.iter_mut() {
-        let mut content_height = 20.0;
-        for child in children.iter() {
-            if let Ok(computed) = node_query.get(child) {
-                content_height += computed.size().y + 4.0;
-            }
-        }
-        let max_scroll = (content_height - viewport_height).max(0.0);
+    for (mut node, container_computed) in container_query.iter_mut() {
+        let max_scroll = compute_max_scroll_logical(container_computed, viewport_computed);
         let current_top = match node.top {
             Val::Px(v) => v,
             _ => 0.0,
@@ -501,9 +518,8 @@ pub fn console_scroll_system(
 /// 통합 로그 자동 스크롤 시스템
 pub fn console_auto_scroll_system(
     mut unified: ResMut<UnifiedLog>,
-    viewport_query: Query<&ComputedNode, With<ConsoleViewport>>,
-    mut container_query: Query<(&mut Node, &Children), With<ConsoleScrollContainer>>,
-    node_query: Query<&ComputedNode>,
+    viewport_query: Query<&ComputedNode, (With<ConsoleViewport>, Without<ConsoleScrollContainer>)>,
+    mut container_query: Query<(&mut Node, &ComputedNode), With<ConsoleScrollContainer>>,
 ) {
     if let Some(delay) = unified.data.auto_scroll_delay {
         if delay > 0 {
@@ -511,20 +527,13 @@ pub fn console_auto_scroll_system(
             return;
         }
 
-        let viewport_height = viewport_query
-            .iter()
-            .next()
-            .map(|n| n.size().y)
-            .unwrap_or(0.0);
+        let Some(viewport_computed) = viewport_query.iter().next() else {
+            unified.data.auto_scroll_delay = None;
+            return;
+        };
 
-        for (mut node, children) in container_query.iter_mut() {
-            let mut content_height = 20.0;
-            for child in children.iter() {
-                if let Ok(computed) = node_query.get(child) {
-                    content_height += computed.size().y + 4.0;
-                }
-            }
-            let max_scroll = (content_height - viewport_height).max(0.0);
+        for (mut node, container_computed) in container_query.iter_mut() {
+            let max_scroll = compute_max_scroll_logical(container_computed, viewport_computed);
             node.top = Val::Px(-max_scroll);
         }
         unified.data.auto_scroll_delay = None;

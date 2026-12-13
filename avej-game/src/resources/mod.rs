@@ -5,6 +5,7 @@ pub mod event_state;
 pub mod item_registry;
 pub mod map_data;
 pub mod map_transition;
+pub mod mystery_state;
 pub mod save_data;
 pub mod screen_color;
 pub mod talk_data;
@@ -17,5 +18,7 @@ pub use item_registry::ItemRegistry;
 #[allow(unused_imports)]
 pub use map_data::{EventType, MapData, MapEvent, NPCSpawn, TileId};
 pub use map_transition::MapTransition;
+#[allow(unused_imports)]
+pub use mystery_state::{DemoEnding, MysteryState, StoryPhase};
 pub use screen_color::ScreenColorMask;
 pub use time_events::TimeEvents;

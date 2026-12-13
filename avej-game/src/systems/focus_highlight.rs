@@ -1,4 +1,4 @@
-use crate::components::{FocusHighlight, FocusTarget, FocusType};
+use crate::components::{FocusHighlight, FocusTarget, FocusType, Player, TilePosition};
 use crate::core::config::{TILE_HEIGHT, TILE_WIDTH, UI_FONT_PATH, UI_FONT_SIZE};
 use crate::resources::{MapData, ScreenColorMask};
 use bevy::prelude::*;
@@ -10,6 +10,7 @@ use bevy::prelude::*;
 pub fn focus_highlight_system(
     mut commands: Commands,
     focus_query: Query<&FocusTarget>,
+    player_query: Query<&TilePosition, With<Player>>,
     highlight_query: Query<Entity, With<FocusHighlight>>,
     map_data: Res<MapData>,
     screen_color: Res<ScreenColorMask>,
@@ -93,7 +94,16 @@ pub fn focus_highlight_system(
             .sum();
         let box_w = char_units + 14.0;
         let box_h = 22.0;
-        let tag_y = world_y + hh + box_h / 2.0 + 4.0;
+        // 포커스 대상이 주인공보다 아래쪽(tile_y > player.y)에 있으면 주인공을 가리지 않도록 태그를 아래쪽에 배치
+        let place_below = player_query
+            .iter()
+            .next()
+            .is_some_and(|p| focus.tile_y > p.y);
+        let tag_y = if place_below {
+            world_y - hh - box_h / 2.0 - 4.0
+        } else {
+            world_y + hh + box_h / 2.0 + 4.0
+        };
 
         // 태그 테두리
         commands.spawn((

@@ -5,7 +5,7 @@ use crate::components::{Inventory, Player};
 use crate::core::config::{UI_FONT_PATH, UI_FONT_SIZE};
 use crate::core::game_state::GameState;
 use crate::resources::{
-    BookReaderState, DialogueState, EquippedItem, ItemRegistry, ScreenColorMask,
+    BookReaderState, DialogueState, EquippedItem, ItemRegistry, MysteryState, ScreenColorMask,
 };
 use crate::ui::console::parse_keyword_sections;
 use crate::ui::input::{ButtonAction, InputButton};
@@ -130,6 +130,7 @@ pub fn context_dock_render_system(
     book: Res<BookReaderState>,
     equipped: Res<EquippedItem>,
     item_registry: Res<ItemRegistry>,
+    mystery: Res<MysteryState>,
     inv_query: Query<(Ref<Inventory>,), With<Player>>,
     body_query: Query<(Entity, Option<&Children>), With<ContextDockBody>>,
     mut tab_btn_query: Query<(
@@ -152,6 +153,7 @@ pub fn context_dock_render_system(
         || dialogue.is_changed()
         || book.is_changed()
         || equipped.is_changed()
+        || mystery.is_changed()
         || inv_changed;
 
     if !needs_rebuild {
@@ -201,12 +203,22 @@ pub fn context_dock_render_system(
                 inventory,
                 &equipped,
                 &item_registry,
+                &mystery,
                 pal,
                 &font,
             );
         }
         ContextTab::Dialogue => {
-            build_dialogue_body(&mut commands, body_entity, &dialogue, pal, &font);
+            build_dialogue_body(
+                &mut commands,
+                body_entity,
+                &dialogue,
+                inventory,
+                &equipped,
+                &item_registry,
+                pal,
+                &font,
+            );
         }
         ContextTab::Book => {
             build_book_body(&mut commands, body_entity, &book, pal, &font);
@@ -216,30 +228,68 @@ pub fn context_dock_render_system(
     dock.dirty = false;
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_held_items_body(
     commands: &mut Commands,
     body_entity: Entity,
     inventory: Option<&Inventory>,
     equipped: &EquippedItem,
     item_registry: &ItemRegistry,
+    mystery: &MysteryState,
     pal: &crate::core::theme::ThemePalette,
     font: &Handle<Font>,
 ) {
     commands.entity(body_entity).with_children(|parent| {
-        // 상단 아이템 목록 (맨손 + 인벤토리 항목 최대 5개 표시)
+        // 엔딩 도달 시 컴팩트 1행 배너 + 다시 시작 버튼 표시
+        if let Some(ending) = mystery.ending {
+            parent
+                .spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    },
+                    BackgroundColor(pal.panel_bg_alt),
+                    BorderColor::from(pal.focus_accent),
+                ))
+                .with_children(|banner| {
+                    banner.spawn((
+                        Text::new(ending.title()),
+                        fixed_font(font.clone()),
+                        TextColor(pal.focus_accent),
+                    ));
+                    spawn_dock_action_btn(
+                        banner,
+                        "[다시 플레이]",
+                        ButtonAction::RestartDemo,
+                        true,
+                        pal,
+                        font,
+                    );
+                });
+        }
+
+        // 2열 컴팩트 그리드 (맨손 + 인벤토리 최대 7개 = 8슬롯을 4행 안에 깔끔하게 수용)
         parent
             .spawn(Node {
                 width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
+                flex_direction: FlexDirection::Row,
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(8.0),
+                row_gap: Val::Px(5.0),
                 ..default()
             })
-            .with_children(|list| {
+            .with_children(|grid| {
                 // 맨손 항목
                 let bare_selected = equipped.index.is_none();
-                spawn_equip_row(
-                    list,
-                    "맨손 (문 열기 / 기본 액션)",
+                spawn_equip_cell(
+                    grid,
+                    "맨손 (기본)",
                     bare_selected,
                     ButtonAction::SelectEquipped(None),
                     pal,
@@ -247,11 +297,12 @@ fn build_held_items_body(
                 );
 
                 if let Some(inv) = inventory {
-                    for (idx, item) in inv.items.iter().take(5).enumerate() {
+                    let max_cells = if mystery.ending.is_some() { 5 } else { 7 };
+                    for (idx, item) in inv.items.iter().take(max_cells).enumerate() {
                         let name = item_registry.get_name(item.item_id);
                         let is_selected = equipped.index == Some(idx);
-                        spawn_equip_row(
-                            list,
+                        spawn_equip_cell(
+                            grid,
                             &name,
                             is_selected,
                             ButtonAction::SelectEquipped(Some(idx)),
@@ -259,11 +310,11 @@ fn build_held_items_body(
                             font,
                         );
                     }
-                    if inv.items.len() > 5 {
-                        list.spawn((
+                    if inv.items.len() > max_cells {
+                        grid.spawn((
                             Text::new(format!(
-                                "  ... 외 {}개 ([I] 가방에서 전체 확인)",
-                                inv.items.len() - 5
+                                "  +{}개 ([Z] 순환 · [I] 가방)",
+                                inv.items.len() - max_cells
                             )),
                             fixed_font(font.clone()),
                             TextColor(pal.primary_dim),
@@ -278,14 +329,17 @@ fn build_held_items_body(
                 Node {
                     width: Val::Percent(100.0),
                     border: UiRect::top(Val::Px(1.0)),
-                    padding: UiRect::top(Val::Px(8.0)),
+                    padding: UiRect::top(Val::Px(5.0)),
                     ..default()
                 },
                 BorderColor::from(pal.primary_dim),
             ))
             .with_children(|hint| {
                 hint.spawn((
-                    Text::new("[Z] / [Shift+Z] 순환 · 포커스 없을 때 [A]로 사용"),
+                    Text::new(format!(
+                        "[Z] 순환 · [A] 도구/책 사용 · 확보 진실 {}/5",
+                        mystery.truths.count()
+                    )),
                     fixed_font(font.clone()),
                     TextColor(pal.primary_mid),
                 ));
@@ -293,7 +347,7 @@ fn build_held_items_body(
     });
 }
 
-fn spawn_equip_row(
+fn spawn_equip_cell(
     parent: &mut ChildSpawnerCommands,
     label: &str,
     selected: bool,
@@ -305,21 +359,22 @@ fn spawn_equip_row(
         .spawn((
             Button,
             Node {
-                width: Val::Percent(100.0),
-                height: Val::Px(32.0),
-                padding: UiRect::horizontal(Val::Px(10.0)),
-                border: UiRect::all(Val::Px(if selected { 1.0 } else { 0.0 })),
+                width: Val::Percent(48.5),
+                height: Val::Px(28.0),
+                padding: UiRect::horizontal(Val::Px(8.0)),
+                border: UiRect::all(Val::Px(1.0)),
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
+                overflow: Overflow::clip(),
                 ..default()
             },
             BackgroundColor(if selected {
                 pal.primary.with_alpha(0.18)
             } else {
-                Color::NONE
+                pal.void_bg
             }),
-            BorderColor::from(if selected { pal.primary } else { Color::NONE }),
+            BorderColor::from(if selected { pal.primary } else { pal.border }),
             InputButton::standard(action),
         ))
         .with_children(|row| {
@@ -335,7 +390,7 @@ fn spawn_equip_row(
             ));
             if selected {
                 row.spawn((
-                    Text::new("[손에 듦]"),
+                    Text::new("[듦]"),
                     fixed_font(font.clone()),
                     TextColor(pal.focus_accent),
                 ));
@@ -343,26 +398,36 @@ fn spawn_equip_row(
         });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_dialogue_body(
     commands: &mut Commands,
     body_entity: Entity,
     dialogue: &DialogueState,
+    inventory: Option<&Inventory>,
+    equipped: &EquippedItem,
+    item_registry: &ItemRegistry,
     pal: &crate::core::theme::ThemePalette,
     font: &Handle<Font>,
 ) {
+    let held_info = equipped.index.and_then(|idx| {
+        inventory
+            .and_then(|inv| inv.items.get(idx))
+            .map(|it| (it.item_id, item_registry.get_name(it.item_id)))
+    });
+
     commands.entity(body_entity).with_children(|parent| {
-        // 상단: 대상 안내 + 클릭 가능한 키워드 칩
+        // 상단: 대상 안내 + 클릭 가능한 키워드 칩 + [제시: 손에 든 물건] 칩
         parent
             .spawn(Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(10.0),
+                row_gap: Val::Px(8.0),
                 ..default()
             })
             .with_children(|top| {
                 let header_msg = if dialogue.is_open() {
                     format!(
-                        "{}에게 물어볼 키워드 (클릭 또는 직접 입력)",
+                        "{}에게 질문 또는 증거 제시 ([Tab]으로 증거 교체)",
                         dialogue.npc_name
                     )
                 } else {
@@ -379,18 +444,52 @@ fn build_dialogue_body(
                     width: Val::Percent(100.0),
                     flex_direction: FlexDirection::Row,
                     flex_wrap: FlexWrap::Wrap,
-                    column_gap: Val::Px(8.0),
-                    row_gap: Val::Px(8.0),
+                    column_gap: Val::Px(6.0),
+                    row_gap: Val::Px(6.0),
                     ..default()
                 })
                 .with_children(|chips| {
+                    // 대화 중 손에 든 물건이 있으면 [제시] 또는 [기압 측정] 강조 칩을 맨 앞에 노출
+                    if dialogue.is_open() {
+                        if let Some((item_id, ref name)) = held_info {
+                            let chip_label = if item_id
+                                == crate::resources::item_registry::demo_items::BAROMETER
+                            {
+                                format!("[측정: {}]", name)
+                            } else {
+                                format!("[제시: {}]", name)
+                            };
+                            chips
+                                .spawn((
+                                    Button,
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                        border: UiRect::all(Val::Px(1.0)),
+                                        justify_content: JustifyContent::Center,
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    BackgroundColor(pal.focus_accent.with_alpha(0.18)),
+                                    BorderColor::from(pal.focus_accent),
+                                    InputButton::standard(ButtonAction::DialoguePresentEquipped),
+                                ))
+                                .with_children(|btn| {
+                                    btn.spawn((
+                                        Text::new(chip_label),
+                                        fixed_font(font.clone()),
+                                        TextColor(pal.focus_accent),
+                                    ));
+                                });
+                        }
+                    }
+
                     for kw in &dialogue.discovered_keywords {
                         let is_bye = kw == "작별";
                         chips
                             .spawn((
                                 Button,
                                 Node {
-                                    padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                                    padding: UiRect::axes(Val::Px(9.0), Val::Px(5.0)),
                                     border: UiRect::all(Val::Px(1.0)),
                                     justify_content: JustifyContent::Center,
                                     align_items: AlignItems::Center,
@@ -419,24 +518,27 @@ fn build_dialogue_body(
                 });
             });
 
-        // 하단: > 프롬프트 입력창 + [Enter] 질문 / [Esc] 대화종료
+        // 하단 통합 1행 툴바: > 프롬프트 입력창 + [Enter] + [Esc] (세로 50px 절약!)
         parent
             .spawn(Node {
                 width: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(6.0),
                 ..default()
             })
-            .with_children(|bottom| {
-                // 입력창
-                bottom
+            .with_children(|toolbar| {
+                // 입력창 (남은 폭 차지)
+                toolbar
                     .spawn((
                         Node {
-                            width: Val::Percent(100.0),
-                            height: Val::Px(38.0),
-                            padding: UiRect::horizontal(Val::Px(10.0)),
+                            flex_grow: 1.0,
+                            flex_basis: Val::Px(0.0),
+                            height: Val::Px(32.0),
+                            padding: UiRect::horizontal(Val::Px(8.0)),
                             border: UiRect::all(Val::Px(1.0)),
                             align_items: AlignItems::Center,
+                            overflow: Overflow::clip(),
                             ..default()
                         },
                         BackgroundColor(pal.void_bg),
@@ -450,7 +552,7 @@ fn build_dialogue_body(
                         let prompt = if dialogue.is_open() {
                             format!("> {}_", dialogue.input_text)
                         } else {
-                            "> (NPC 앞에서 [W] -> [A]로 대화를 시작하세요)".to_string()
+                            "> (NPC 앞에서 [W]->[A] 대화 시작)".to_string()
                         };
                         inp.spawn((
                             Text::new(prompt),
@@ -463,37 +565,22 @@ fn build_dialogue_body(
                         ));
                     });
 
-                // 하단 버튼 행
-                bottom
-                    .spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            border: UiRect::top(Val::Px(1.0)),
-                            padding: UiRect::top(Val::Px(6.0)),
-                            flex_direction: FlexDirection::Row,
-                            justify_content: JustifyContent::SpaceBetween,
-                            ..default()
-                        },
-                        BorderColor::from(pal.primary_dim),
-                    ))
-                    .with_children(|btns| {
-                        spawn_dock_action_btn(
-                            btns,
-                            "[Enter] 질문",
-                            ButtonAction::DialogueSubmit,
-                            true,
-                            pal,
-                            font,
-                        );
-                        spawn_dock_action_btn(
-                            btns,
-                            "[Esc] 대화종료",
-                            ButtonAction::DialogueClose,
-                            false,
-                            pal,
-                            font,
-                        );
-                    });
+                spawn_dock_action_btn(
+                    toolbar,
+                    "[Enter]",
+                    ButtonAction::DialogueSubmit,
+                    true,
+                    pal,
+                    font,
+                );
+                spawn_dock_action_btn(
+                    toolbar,
+                    "[Esc]",
+                    ButtonAction::DialogueClose,
+                    false,
+                    pal,
+                    font,
+                );
             });
     });
 }
@@ -506,21 +593,24 @@ fn build_book_body(
     font: &Handle<Font>,
 ) {
     commands.entity(body_entity).with_children(|parent| {
-        // 상단: 책 제목 + 페이지 번호 + 본문
+        // 상단: 책 제목 + 인라인 페이지 네비게이션 + 본문 (컴팩트 최적화)
         parent
             .spawn(Node {
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
+                row_gap: Val::Px(6.0),
                 ..default()
             })
             .with_children(|top| {
-                // 책 헤더
+                // 책 헤더 + 인라인 페이지 버튼 ([<] [>] [Esc])
                 top.spawn((
                     Node {
                         width: Val::Percent(100.0),
                         border: UiRect::bottom(Val::Px(1.0)),
-                        padding: UiRect::bottom(Val::Px(6.0)),
+                        padding: UiRect::bottom(Val::Px(5.0)),
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
                         ..default()
                     },
                     BorderColor::from(pal.primary_dim),
@@ -528,7 +618,7 @@ fn build_book_body(
                 .with_children(|hdr| {
                     hdr.spawn((
                         Text::new(format!(
-                            "{}  (#{} / {})",
+                            "{} (#{} / {})",
                             book.title,
                             book.current_page + 1,
                             book.page_count()
@@ -536,20 +626,51 @@ fn build_book_body(
                         fixed_font(font.clone()),
                         TextColor(pal.focus_accent),
                     ));
+                    hdr.spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|nav| {
+                        spawn_dock_action_btn(
+                            nav,
+                            "< 이전",
+                            ButtonAction::BookPrevPage,
+                            false,
+                            pal,
+                            font,
+                        );
+                        spawn_dock_action_btn(
+                            nav,
+                            "다음 >",
+                            ButtonAction::BookNextPage,
+                            true,
+                            pal,
+                            font,
+                        );
+                        spawn_dock_action_btn(
+                            nav,
+                            "닫기",
+                            ButtonAction::BookClose,
+                            false,
+                            pal,
+                            font,
+                        );
+                    });
                 });
 
                 // 본문 줄 렌더링 ({키워드} 파싱 포함)
                 top.spawn(Node {
                     width: Val::Percent(100.0),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(6.0),
+                    row_gap: Val::Px(3.0),
                     ..default()
                 })
                 .with_children(|lines| {
                     for line in book.current_lines() {
                         if line.is_empty() {
                             lines.spawn(Node {
-                                height: Val::Px(8.0),
+                                height: Val::Px(5.0),
                                 ..default()
                             });
                             continue;
@@ -567,6 +688,7 @@ fn build_book_body(
                                 ..default()
                             })
                             .with_children(|row| {
+                                let multi = sections.len() > 1;
                                 for sec in sections {
                                     if sec.is_keyword {
                                         row.spawn((
@@ -591,6 +713,18 @@ fn build_book_body(
                                                 ));
                                             },
                                         );
+                                    } else if multi {
+                                        for word in sec.text.split_inclusive(' ') {
+                                            row.spawn((
+                                                Text::new(word),
+                                                TextFont {
+                                                    font: font.clone(),
+                                                    font_size: UI_FONT_SIZE,
+                                                    ..default()
+                                                },
+                                                TextColor(pal.primary),
+                                            ));
+                                        }
                                     } else {
                                         row.spawn((
                                             Text::new(sec.text),
@@ -607,46 +741,6 @@ fn build_book_body(
                     }
                 });
             });
-
-        // 하단: 페이지 네비게이션
-        parent
-            .spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    border: UiRect::top(Val::Px(1.0)),
-                    padding: UiRect::top(Val::Px(8.0)),
-                    flex_direction: FlexDirection::Row,
-                    justify_content: JustifyContent::SpaceBetween,
-                    ..default()
-                },
-                BorderColor::from(pal.primary_dim),
-            ))
-            .with_children(|nav| {
-                nav.spawn(Node {
-                    flex_direction: FlexDirection::Row,
-                    column_gap: Val::Px(8.0),
-                    ..default()
-                })
-                .with_children(|lr| {
-                    spawn_dock_action_btn(
-                        lr,
-                        "[PgUp] 이전",
-                        ButtonAction::BookPrevPage,
-                        false,
-                        pal,
-                        font,
-                    );
-                    spawn_dock_action_btn(
-                        lr,
-                        "[PgDn] 다음",
-                        ButtonAction::BookNextPage,
-                        true,
-                        pal,
-                        font,
-                    );
-                });
-                spawn_dock_action_btn(nav, "[Esc] 닫기", ButtonAction::BookClose, false, pal, font);
-            });
     });
 }
 
@@ -662,7 +756,7 @@ fn spawn_dock_action_btn(
         .spawn((
             Button,
             Node {
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+                padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,

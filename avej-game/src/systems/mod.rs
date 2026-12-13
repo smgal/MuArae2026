@@ -18,6 +18,7 @@ pub mod player_movement;
 pub mod player_sprite;
 pub mod save_load_system;
 pub mod shadow;
+pub mod telemetry_fx;
 pub mod tile_animation;
 pub mod tile_sheet_loader;
 pub mod visibility;

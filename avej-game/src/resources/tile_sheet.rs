@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 /// 타일 시트 리소스
 /// 원본 게임의 tiles1bit.bmp를 로드하고, 타일 ID로부터 UV rect를 계산
-#[derive(Resource)]
+#[derive(Resource, Clone)]
 pub struct TileSheet {
     /// 타일 시트 이미지 핸들
     pub image: Handle<Image>,

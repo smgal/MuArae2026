@@ -32,6 +32,7 @@ pub fn shadow_casting_system(
     mut shadow_query: Query<(&Mesh2d, &mut Visibility), (With<Shadow>, Without<ShadowCaster>)>,
     map_data: Res<MapData>,
     screen_color: Option<Res<ScreenColorMask>>,
+    mystery: Option<Res<crate::resources::MysteryState>>,
     mut shadow_material: Local<Option<Handle<ColorMaterial>>>,
 ) {
     let player_transform = match player_query.iter().next() {
@@ -54,7 +55,12 @@ pub fn shadow_casting_system(
         }
     }
 
-    let global_input_changed = player_transform.is_changed() || map_data.is_changed();
+    let global_input_changed = player_transform.is_changed()
+        || map_data.is_changed()
+        || mystery.as_ref().is_some_and(|m| m.is_changed());
+    let ambient = mystery.as_ref().map(|m| m.ambient_pressure).unwrap_or(40.0);
+    // 대기압 상승에 따라 반그림자 경계가 미세하게 깊어져 평형의 정적 분위기를 고조 (4.5° -> 7.2°)
+    let penumbra_rad = PENUMBRA_ANGLE_RAD + ((ambient - 40.0).clamp(0.0, 60.0) / 60.0) * 0.048;
     let caster_input_changed = !global_input_changed
         && caster_query
             .iter()
@@ -90,9 +96,15 @@ pub fn shadow_casting_system(
             caster_y + TILE_HEIGHT / 2.0,
         );
 
-        if let Some((positions, colors)) =
-            calculate_soft_shadow_mesh_data(px, py, bx_min, bx_max, by_min, by_max)
-        {
+        if let Some((positions, colors)) = calculate_soft_shadow_mesh_data_with_angle(
+            px,
+            py,
+            bx_min,
+            bx_max,
+            by_min,
+            by_max,
+            penumbra_rad,
+        ) {
             if let Some(shadow_entity) = caster.shadow_entity {
                 if let Ok((mesh_2d, mut shadow_visibility)) = shadow_query.get_mut(shadow_entity) {
                     if let Some(mesh) = meshes.get_mut(&mesh_2d.0) {
@@ -175,7 +187,8 @@ fn rotate_vec2(v: Vec2, angle: f32) -> Vec2 {
     Vec2::new(v.x * c - v.y * s, v.x * s + v.y * c)
 }
 
-/// 본그림자(6정점) + 양측 반그림자 날개(각 3정점 = 총 12정점) 계산
+/// 본그림자(6정점) + 양측 반그림자 날개(각 3정점 = 총 12정점) 계산 (기본 각도)
+#[cfg(test)]
 fn calculate_soft_shadow_mesh_data(
     px: f32,
     py: f32,
@@ -183,6 +196,27 @@ fn calculate_soft_shadow_mesh_data(
     bx_max: f32,
     by_min: f32,
     by_max: f32,
+) -> Option<([[f32; 3]; 12], [[f32; 4]; 12])> {
+    calculate_soft_shadow_mesh_data_with_angle(
+        px,
+        py,
+        bx_min,
+        bx_max,
+        by_min,
+        by_max,
+        PENUMBRA_ANGLE_RAD,
+    )
+}
+
+/// 본그림자(6정점) + 양측 반그림자 날개(각 3정점 = 총 12정점) 계산
+fn calculate_soft_shadow_mesh_data_with_angle(
+    px: f32,
+    py: f32,
+    bx_min: f32,
+    bx_max: f32,
+    by_min: f32,
+    by_max: f32,
+    penumbra_rad: f32,
 ) -> Option<([[f32; 3]; 12], [[f32; 4]; 12])> {
     let (v0, v3) = calculate_silhouette_corners(px, py, bx_min, bx_max, by_min, by_max)?;
 
@@ -196,8 +230,8 @@ fn calculate_soft_shadow_mesh_data(
     let cross = d0.x * d3.y - d0.y * d3.x;
     let sign = if cross >= 0.0 { 1.0 } else { -1.0 };
 
-    let v1_soft = v0 + rotate_vec2(d0, -sign * PENUMBRA_ANGLE_RAD) * 1500.0;
-    let v2_soft = v3 + rotate_vec2(d3, sign * PENUMBRA_ANGLE_RAD) * 1500.0;
+    let v1_soft = v0 + rotate_vec2(d0, -sign * penumbra_rad) * 1500.0;
+    let v2_soft = v3 + rotate_vec2(d3, sign * penumbra_rad) * 1500.0;
 
     let opaque = [1.0, 1.0, 1.0, 1.0];
     let clear = [1.0, 1.0, 1.0, 0.0];

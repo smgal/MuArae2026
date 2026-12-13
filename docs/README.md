@@ -17,6 +17,7 @@
 ### 핵심 설계 원칙 (필독)
 - **[00-core-pillars.md](00-core-pillars.md)**: 절대 훼손해서는 안 되는 게임의 핵심 요소 및 폰트 규칙 (`DungGeunMo.ttf` 16px 고정)
 - **[ui-spec-main-screen.md](ui-spec-main-screen.md)**: 메인 화면 UI 기획서 (시안 4-3 확정안, 와이어프레임·스크린샷·4종 표준 색감·상태 머신 명세)
+- **[demo-residual-pressure-04.md](demo-residual-pressure-04.md)**: 플레이어블 SF 추리 데모 『잔압 04: 숨의 감속』 기획서 (테드 창 「숨」 + 「소프트웨어 객체의 생애 주기」 모티브, 3개 맵·도구 교차 조사·3종 엔딩)
 
 ### 개발 계획서
 - **[01-development-plan.md](01-development-plan.md)**: 전체 개발 계획 및 체크리스트
