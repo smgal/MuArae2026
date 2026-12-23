@@ -573,8 +573,8 @@ struct Finger {
 #[derive(Default)]
 pub struct TouchTracking {
     fingers: HashMap<u64, Finger>,
-    pad_id: Option<u64>,
-    mouse_pad: bool,
+    movement_touch: Option<(u64, Entity)>,
+    mouse_region: Option<Entity>,
 }
 
 fn pad_direction(point: Vec2, center: Vec2, size: Vec2) -> Vec2 {
@@ -587,6 +587,22 @@ fn pad_direction(point: Vec2, center: Vec2, size: Vec2) -> Vec2 {
     let sector = (angle / std::f32::consts::FRAC_PI_4).round();
     let radians = sector * std::f32::consts::FRAC_PI_4;
     Vec2::new(radians.cos().round(), radians.sin().round())
+}
+
+/// The map has nine equal rectangular zones, regardless of the viewport aspect ratio.
+/// The middle zone and points outside the map stop movement.
+fn map_direction(point: Vec2, center: Vec2, size: Vec2) -> Vec2 {
+    if size.x <= 0.0 || size.y <= 0.0 {
+        return Vec2::ZERO;
+    }
+    let normalized = (point - center) / size + Vec2::splat(0.5);
+    if normalized.min_element() < 0.0 || normalized.max_element() > 1.0 {
+        return Vec2::ZERO;
+    }
+    let cell = (normalized * 3.0)
+        .floor()
+        .clamp(Vec2::ZERO, Vec2::splat(2.0));
+    Vec2::new(cell.x - 1.0, 1.0 - cell.y)
 }
 
 fn hit(
@@ -613,7 +629,17 @@ pub fn handle_touch_input(
     touches: Res<Touches>,
     mouse: Res<ButtonInput<MouseButton>>,
     overlay: Res<crate::ui::map_overlay::MapOverlayState>,
-    pads: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), With<MovementPad>>,
+    movement_regions: Query<
+        (
+            Entity,
+            &ComputedNode,
+            &UiGlobalTransform,
+            &InheritedVisibility,
+            Option<&CalculatedClip>,
+            Has<MapViewMarker>,
+        ),
+        Or<(With<MovementPad>, With<MapViewMarker>)>,
+    >,
     buttons: Query<
         (
             &ComputedNode,
@@ -668,9 +694,44 @@ pub fn handle_touch_input(
         .map(|(node, _)| node.stack_index())
         .max()
         .unwrap_or(0);
-    let pad = pads.single().ok().filter(|(node, _, vis)| {
-        *state.get() == GameState::Exploring && !overlay.open && vis.get() && !node.is_empty()
-    });
+    let movement_enabled = *state.get() == GameState::Exploring && !overlay.open;
+    if !movement_enabled {
+        tracking.movement_touch = None;
+        tracking.mouse_region = None;
+    }
+    if tracking
+        .movement_touch
+        .is_some_and(|(id, _)| touches.get_pressed(id).is_none())
+    {
+        tracking.movement_touch = None;
+    }
+    let find_movement_region = |position: Vec2| {
+        if !movement_enabled {
+            return None;
+        }
+        movement_regions
+            .iter()
+            .filter(|(_, node, transform, vis, clip, _)| {
+                hit(node, transform, vis, *clip, position * scale, floor)
+            })
+            .max_by_key(|(_, node, ..)| node.stack_index())
+            .map(|(entity, ..)| entity)
+    };
+    let movement_direction = |region: Entity, position: Vec2| {
+        let (_, node, transform, vis, clip, is_map) = movement_regions.get(region).ok()?;
+        if !movement_enabled || !vis.get() || node.is_empty() || node.stack_index() < floor {
+            return None;
+        }
+        let point = position * scale;
+        if is_map {
+            if !hit(node, transform, vis, clip, point, floor) {
+                return Some(Vec2::ZERO);
+            }
+            Some(map_direction(point, transform.translation, node.size()))
+        } else {
+            Some(pad_direction(point, transform.translation, node.size()))
+        }
+    };
     let find_button = |position: Vec2| {
         buttons
             .iter()
@@ -686,11 +747,11 @@ pub fn handle_touch_input(
     };
     for touch in touches.iter_just_pressed() {
         let point = touch.position();
-        if tracking.pad_id.is_none()
-            && pad
-                .is_some_and(|(node, transform, _)| node.contains_point(*transform, point * scale))
-        {
-            tracking.pad_id = Some(touch.id());
+        if let Some(region) = find_movement_region(point) {
+            // Keep the original movement finger while a second finger uses the action controls.
+            if tracking.movement_touch.is_none() {
+                tracking.movement_touch = Some((touch.id(), region));
+            }
             continue;
         }
         let scroll = scroll_nodes
@@ -758,28 +819,30 @@ pub fn handle_touch_input(
     tracking
         .fingers
         .retain(|id, _| touches.get_pressed(*id).is_some());
-    if let Some((node, transform, _)) = pad {
-        let mouse_point = window.cursor_position();
-        if mouse.just_pressed(MouseButton::Left)
-            && mouse_point.is_some_and(|point| node.contains_point(*transform, point * scale))
-            && touches.iter().next().is_none()
+    if !movement_enabled {
+        return;
+    }
+    let mouse_point = window.cursor_position();
+    if !mouse.pressed(MouseButton::Left) || touches.iter().next().is_some() {
+        tracking.mouse_region = None;
+    } else if mouse.just_pressed(MouseButton::Left) {
+        tracking.mouse_region = mouse_point.and_then(find_movement_region);
+    }
+    if let Some((id, region)) = tracking.movement_touch {
+        if let Some(direction) = touches
+            .get_pressed(id)
+            .and_then(|touch| movement_direction(region, touch.position()))
         {
-            tracking.mouse_pad = true;
-        }
-        tracking.mouse_pad &= mouse.pressed(MouseButton::Left);
-        if let Some(touch) = tracking.pad_id.and_then(|id| touches.get_pressed(id)) {
-            input.movement =
-                pad_direction(touch.position() * scale, transform.translation, node.size());
-        } else if tracking.mouse_pad {
-            if let Some(point) = mouse_point {
-                input.movement = pad_direction(point * scale, transform.translation, node.size());
-            }
+            input.movement = direction;
         } else {
-            tracking.pad_id = None;
+            tracking.movement_touch = None;
         }
-    } else {
-        tracking.pad_id = None;
-        tracking.mouse_pad = false;
+    } else if let Some(region) = tracking.mouse_region {
+        if let Some(direction) = mouse_point.and_then(|point| movement_direction(region, point)) {
+            input.movement = direction;
+        } else {
+            tracking.mouse_region = None;
+        }
     }
 }
 
@@ -805,6 +868,151 @@ mod tests {
         assert_eq!(
             pad_direction(Vec2::new(0.0, 90.0), Vec2::ZERO, size),
             Vec2::NEG_Y
+        );
+    }
+
+    #[test]
+    fn rectangular_map_has_nine_equal_zones_and_stops_outside() {
+        let center = Vec2::new(400.0, 200.0);
+        let size = Vec2::new(300.0, 180.0);
+        for y in 0..3 {
+            for x in 0..3 {
+                let point = center + Vec2::new((x as f32 - 1.0) * 100.0, (y as f32 - 1.0) * 60.0);
+                assert_eq!(
+                    map_direction(point, center, size),
+                    Vec2::new(x as f32 - 1.0, 1.0 - y as f32)
+                );
+            }
+        }
+        assert_eq!(
+            map_direction(center + Vec2::new(49.0, -29.0), center, size),
+            Vec2::ZERO
+        );
+        assert_eq!(
+            map_direction(center + Vec2::new(51.0, -29.0), center, size),
+            Vec2::X
+        );
+        assert_eq!(
+            map_direction(center + Vec2::new(151.0, 0.0), center, size),
+            Vec2::ZERO
+        );
+    }
+
+    #[test]
+    fn map_finger_moves_drags_stops_and_leaves_action_finger_independent() {
+        use bevy::input::touch::{TouchInput, TouchPhase};
+        use bevy::window::{PrimaryWindow, WindowResolution};
+
+        let mut app = App::new();
+        app.add_plugins((bevy::input::InputPlugin, bevy::state::app::StatesPlugin))
+            .insert_state(GameState::Exploring)
+            .insert_resource(MobileLayout { active: true })
+            .init_resource::<MobileInput>()
+            .init_resource::<UiActionQueue>()
+            .init_resource::<crate::ui::map_overlay::MapOverlayState>()
+            .add_systems(
+                PreUpdate,
+                handle_touch_input.after(bevy::input::InputSystems),
+            );
+
+        let window = app
+            .world_mut()
+            .spawn((
+                Window {
+                    focused: true,
+                    resolution: WindowResolution::new(1200, 800).with_scale_factor_override(2.0),
+                    ..default()
+                },
+                PrimaryWindow,
+            ))
+            .id();
+        app.world_mut().spawn((
+            MapViewMarker,
+            ComputedNode {
+                size: Vec2::new(600.0, 480.0),
+                ..default()
+            },
+            UiGlobalTransform::from_xy(600.0, 300.0),
+            InheritedVisibility::VISIBLE,
+        ));
+        app.world_mut().spawn((
+            InputButton::standard(ButtonAction::Action),
+            ComputedNode {
+                size: Vec2::splat(96.0),
+                ..default()
+            },
+            UiGlobalTransform::from_xy(1040.0, 320.0),
+            InheritedVisibility::VISIBLE,
+        ));
+
+        let touch = |app: &mut App, id, phase, position| {
+            app.world_mut().write_message(TouchInput {
+                id,
+                phase,
+                position,
+                window,
+                force: None,
+            });
+            app.update();
+            app.world().resource::<MobileInput>().movement
+        };
+
+        assert_eq!(
+            touch(&mut app, 1, TouchPhase::Started, Vec2::new(180.0, 50.0)),
+            Vec2::new(-1.0, 1.0)
+        );
+        assert_eq!(
+            touch(&mut app, 1, TouchPhase::Moved, Vec2::new(300.0, 150.0)),
+            Vec2::ZERO
+        );
+        assert_eq!(
+            touch(&mut app, 1, TouchPhase::Moved, Vec2::new(440.0, 260.0)),
+            Vec2::new(1.0, -1.0)
+        );
+        assert_eq!(
+            touch(&mut app, 1, TouchPhase::Moved, Vec2::new(470.0, 260.0)),
+            Vec2::ZERO
+        );
+        assert_eq!(
+            touch(&mut app, 1, TouchPhase::Moved, Vec2::new(300.0, 50.0)),
+            Vec2::Y
+        );
+
+        assert_eq!(
+            touch(&mut app, 2, TouchPhase::Started, Vec2::new(520.0, 160.0)),
+            Vec2::Y
+        );
+        assert_eq!(
+            touch(&mut app, 2, TouchPhase::Ended, Vec2::new(520.0, 160.0)),
+            Vec2::Y
+        );
+        assert_eq!(
+            app.world().resource::<UiActionQueue>().actions,
+            vec![ButtonAction::Action]
+        );
+
+        app.world_mut()
+            .resource_mut::<crate::ui::map_overlay::MapOverlayState>()
+            .open = true;
+        app.update();
+        assert_eq!(app.world().resource::<MobileInput>().movement, Vec2::ZERO);
+        app.world_mut()
+            .resource_mut::<crate::ui::map_overlay::MapOverlayState>()
+            .open = false;
+        app.update();
+        assert_eq!(app.world().resource::<MobileInput>().movement, Vec2::ZERO);
+
+        assert_eq!(
+            touch(&mut app, 1, TouchPhase::Ended, Vec2::new(300.0, 50.0)),
+            Vec2::ZERO
+        );
+        assert_eq!(
+            touch(&mut app, 3, TouchPhase::Started, Vec2::new(440.0, 260.0)),
+            Vec2::new(1.0, -1.0)
+        );
+        assert_eq!(
+            touch(&mut app, 3, TouchPhase::Canceled, Vec2::new(440.0, 260.0)),
+            Vec2::ZERO
         );
     }
 }

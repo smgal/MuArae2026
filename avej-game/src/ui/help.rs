@@ -266,7 +266,7 @@ fn spawn_mobile_menu(commands: &mut Commands, font: &Handle<Font>, pal: &crate::
                 BackgroundColor(pal.panel_bg), BorderColor::from(pal.primary)))
                 .with_children(|menu| {
                     menu.spawn((Text::new("메뉴 · 터치 조작"), fixed_font(font.clone()), TextColor(pal.primary)));
-                    menu.spawn((Text::new("왼손으로 이동 · 오른손으로 보기/찾기/대화/실행\n손에 든 물건을 터치해서 교체 · 기록은 위아래로 밀기"),
+                    menu.spawn((Text::new("방향 패드 또는 맵의 3×3 영역을 눌러 이동 · 중앙은 정지\n손에 든 물건을 터치해서 교체 · 기록은 위아래로 밀기"),
                         fixed_font(font.clone()), TextColor(pal.text_monolog)));
                     for items in [
                         [("저장", ButtonAction::QuickSave), ("불러오기", ButtonAction::QuickLoad)],
