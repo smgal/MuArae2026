@@ -22,6 +22,32 @@ const TITLE_BMP_W: u32 = 360;
 const TITLE_BMP_H: u32 = 130;
 const TITLE_DISPLAY_W: f32 = (TITLE_BMP_W * 2) as f32;
 const TITLE_DISPLAY_H: f32 = (TITLE_BMP_H * 2) as f32;
+const MOBILE_TITLE_GAP: f32 = 4.0;
+const MOBILE_TITLE_PANEL_PADDING: f32 = 4.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct MobileArtLayout {
+    size: UVec2,
+    scale: u32,
+}
+
+impl MobileArtLayout {
+    fn for_window(width: f32, height: f32) -> Self {
+        // Two equally sized panels, each with a one-pixel border and inner padding.
+        let panel_inset = 2.0 * (MOBILE_TITLE_PANEL_PADDING + 1.0);
+        let width = ((width - 3.0 * MOBILE_TITLE_GAP) / 2.0 - panel_inset).max(1.0) as u32;
+        let height = (height - 2.0 * MOBILE_TITLE_GAP - panel_inset).max(1.0) as u32;
+        let scale = if width >= 304 && height >= 240 { 2 } else { 1 };
+        Self {
+            size: UVec2::new(width / scale, height / scale),
+            scale,
+        }
+    }
+
+    fn display_size(self) -> UVec2 {
+        self.size * self.scale
+    }
+}
 
 /// 타이틀 화면 전용 상태 리소스
 #[derive(Resource)]
@@ -30,6 +56,7 @@ pub struct TitleScreenState {
     pub notice: Option<String>,
     pub dirty: bool,
     pub art_handle: Option<Handle<Image>>,
+    mobile_art: Option<(MobileArtLayout, Handle<Image>)>,
     /// 메뉴 이동/색조 전환 시에도 타이틀 순찰 캐릭터 위치가 초기화되지 않도록 보관
     pub patrol_x: [f32; 4],
     pub patrol_speed: [f32; 4],
@@ -42,6 +69,7 @@ impl Default for TitleScreenState {
             notice: None,
             dirty: true,
             art_handle: None,
+            mobile_art: None,
             patrol_x: [96.0, 440.0, 610.0, 250.0],
             patrol_speed: [38.0, -28.0, -22.0, 24.0],
         }
@@ -161,57 +189,29 @@ fn generate_2400ad_title_bitmap(images: &mut Assets<Image>) -> Handle<Image> {
     let glyphs: [(&[&str], i32); 4] = [
         (
             &[
-                "..###..",
-                ".#####.",
-                "##...##",
-                "##...##",
-                "#######",
-                "#######",
-                "##...##",
-                "##...##",
-                "##...##",
+                "..###..", ".#####.", "##...##", "##...##", "#######", "#######", "##...##",
+                "##...##", "##...##",
             ],
             0,
         ),
         (
             &[
-                "##...##",
-                "##...##",
-                "##...##",
-                "##...##",
-                "##...##",
-                ".##.##.",
-                ".#####.",
-                "..###..",
-                "...#...",
+                "##...##", "##...##", "##...##", "##...##", "##...##", ".##.##.", ".#####.",
+                "..###..", "...#...",
             ],
             1,
         ),
         (
             &[
-                "#######",
-                "#######",
-                "##.....",
-                "######.",
-                "######.",
-                "##.....",
-                "##.....",
-                "#######",
-                "#######",
+                "#######", "#######", "##.....", "######.", "######.", "##.....", "##.....",
+                "#######", "#######",
             ],
             2,
         ),
         (
             &[
-                "..#####",
-                "..#####",
-                ".....##",
-                ".....##",
-                ".....##",
-                "##...##",
-                "##...##",
-                ".#####.",
-                "..###..",
+                "..#####", "..#####", ".....##", ".....##", ".....##", "##...##", "##...##",
+                ".#####.", "..###..",
             ],
             3,
         ),
@@ -386,6 +386,75 @@ fn generate_2400ad_title_bitmap(images: &mut Assets<Image>) -> Handle<Image> {
     images.add(image)
 }
 
+/// Compose the existing 1-bit logo and city skyline in a taller landscape panel.
+/// Both strips stay pixel-aligned and the image fills the panel at an integer scale.
+fn generate_mobile_title_bitmap(source: &Image, layout: MobileArtLayout) -> Image {
+    let width = layout.size.x as usize;
+    let height = layout.size.y as usize;
+    let mut grid = vec![false; width * height];
+    let source_width = TITLE_BMP_W as usize;
+    let source_pixels = source.data.as_deref().unwrap_or_default();
+
+    let mut copy_strip = |source_y: usize, rows: usize, target_y: usize| {
+        let columns = width.min(source_width - 12);
+        let source_x = (source_width - columns) / 2;
+        let target_x = (width - columns) / 2;
+        for y in 0..rows.min(height.saturating_sub(target_y)) {
+            for x in 0..columns {
+                let alpha = ((source_y + y) * source_width + source_x + x) * 4 + 3;
+                grid[(target_y + y) * width + target_x + x] =
+                    source_pixels.get(alpha).is_some_and(|alpha| *alpha != 0);
+            }
+        }
+    };
+
+    let city_top = height.saturating_sub(65);
+    let logo_top = (city_top.saturating_sub(53) / 3 + 4).min(height);
+    copy_strip(8, 44, logo_top);
+    copy_strip(64, 60, city_top);
+
+    let subtitle = "MUARAE :: 2400";
+    let subtitle_width = subtitle.len() * 6;
+    let subtitle_y = logo_top + 46;
+    if width >= subtitle_width && subtitle_y + 5 < city_top {
+        draw_mini_pixel_text(
+            &mut grid,
+            width,
+            height,
+            subtitle,
+            ((width - subtitle_width) / 2) as i32,
+            subtitle_y as i32,
+        );
+    }
+
+    // Sparse pixels join the two original art strips without stretching their geometry.
+    for y in (subtitle_y + 11..city_top).step_by(7) {
+        for x in (12..width.saturating_sub(12)).step_by(19) {
+            if (x * 3 + y * 5) % 11 < 3 {
+                grid[y * width + x] = true;
+            }
+        }
+    }
+
+    let rgba = grid
+        .into_iter()
+        .flat_map(|on| [if on { 255 } else { 0 }; 4])
+        .collect();
+    let mut image = Image::new(
+        Extent3d {
+            width: layout.size.x,
+            height: layout.size.y,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        rgba,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    image.sampler = bevy::image::ImageSampler::nearest();
+    image
+}
+
 /// 5x5 1비트 미니 픽셀 폰트 렌더러 (비트맵 명판 전용)
 fn draw_mini_pixel_text(grid: &mut [bool], w: usize, h: usize, text: &str, start_x: i32, y0: i32) {
     let mut cx = start_x;
@@ -424,6 +493,185 @@ fn draw_mini_pixel_text(grid: &mut [bool], w: usize, h: usize, text: &str, start
     }
 }
 
+fn spawn_mobile_title_screen(
+    commands: &mut Commands,
+    title_state: &TitleScreenState,
+    screen_color: &ScreenColorMask,
+    font: &Handle<Font>,
+    menu_items: &[(&str, String, bool); 3],
+) {
+    let pal = &screen_color.palette;
+    let panel = Node {
+        flex_basis: Val::Px(0.0),
+        flex_grow: 1.0,
+        min_width: Val::Px(0.0),
+        min_height: Val::Px(0.0),
+        padding: UiRect::all(Val::Px(MOBILE_TITLE_PANEL_PADDING)),
+        border: UiRect::all(Val::Px(1.0)),
+        flex_direction: FlexDirection::Column,
+        ..default()
+    };
+
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Stretch,
+                padding: UiRect::all(Val::Px(MOBILE_TITLE_GAP)),
+                column_gap: Val::Px(MOBILE_TITLE_GAP),
+                ..default()
+            },
+            BackgroundColor(pal.void_bg),
+            GlobalZIndex(100),
+            TitleScreenRoot,
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Node {
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    overflow: Overflow::clip(),
+                    ..panel.clone()
+                },
+                BackgroundColor(pal.void_bg),
+                BorderColor::from(pal.border_bright),
+            ))
+            .with_children(|art| {
+                if let Some((layout, handle)) = &title_state.mobile_art {
+                    let size = layout.display_size();
+                    art.spawn((
+                        Node {
+                            width: Val::Px(size.x as f32),
+                            height: Val::Px(size.y as f32),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        ImageNode {
+                            image: handle.clone(),
+                            color: screen_color.color,
+                            ..default()
+                        },
+                        TitleArtImage,
+                    ));
+                }
+            });
+
+            root.spawn((
+                Node {
+                    row_gap: Val::Px(4.0),
+                    ..panel
+                },
+                BackgroundColor(pal.panel_bg),
+                BorderColor::from(pal.border_bright),
+            ))
+            .with_children(|menu| {
+                menu.spawn((
+                    Node {
+                        flex_shrink: 0.0,
+                        min_height: Val::Px(28.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        border: UiRect::bottom(Val::Px(1.0)),
+                        padding: UiRect::horizontal(Val::Px(4.0)),
+                        ..default()
+                    },
+                    BorderColor::from(pal.border),
+                ))
+                .with_children(|header| {
+                    header.spawn((
+                        Text::new("AVEJ // MuArae"),
+                        fixed_font(font.clone()),
+                        TextColor(pal.primary),
+                    ));
+                    header.spawn((
+                        Text::new(format!("CRT: {}", screen_color.theme.label())),
+                        fixed_font(font.clone()),
+                        TextColor(pal.text_monolog),
+                    ));
+                });
+
+                for (idx, (label, description, enabled)) in menu_items.iter().enumerate() {
+                    let selected = title_state.selected == idx;
+                    let background = if selected {
+                        pal.primary
+                    } else {
+                        pal.panel_bg_alt
+                    };
+                    let foreground = if selected {
+                        pal.void_bg
+                    } else if *enabled {
+                        pal.primary
+                    } else {
+                        pal.primary_dim
+                    };
+                    let secondary = if selected {
+                        pal.void_bg
+                    } else if *enabled {
+                        pal.primary_mid
+                    } else {
+                        pal.primary_dim
+                    };
+                    let description = match idx {
+                        0 => "백야항 · 도시 탐험",
+                        1 if !*enabled => "저장된 기록 없음",
+                        2 => "단편 SF 밀실 추리",
+                        _ => description.as_str(),
+                    };
+                    menu.spawn((
+                        Button,
+                        Node {
+                            flex_basis: Val::Px(0.0),
+                            flex_grow: 1.0,
+                            min_height: Val::Px(48.0),
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Start,
+                            justify_content: JustifyContent::Center,
+                            row_gap: Val::Px(2.0),
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BackgroundColor(background),
+                        BorderColor::from(if selected {
+                            pal.border_bright
+                        } else {
+                            pal.border
+                        }),
+                        TitleMenuButton(idx),
+                    ))
+                    .with_children(|button| {
+                        let prefix = if selected { "▶ " } else { "  " };
+                        button.spawn((
+                            Text::new(format!("{}{}", prefix, label)),
+                            fixed_font(font.clone()),
+                            TextColor(foreground),
+                        ));
+                        button.spawn((
+                            Text::new(description),
+                            fixed_font(font.clone()),
+                            TextColor(secondary),
+                        ));
+                    });
+                }
+                if let Some(notice) = &title_state.notice {
+                    menu.spawn((
+                        Node {
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        Text::new(notice.clone()),
+                        fixed_font(font.clone()),
+                        TextColor(pal.focus_accent),
+                    ));
+                }
+            });
+        });
+}
+
 /// 타이틀 스크린 진입/유지/종료 및 입력·렌더링 통합 시스템
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn title_screen_system(
@@ -442,6 +690,7 @@ pub fn title_screen_system(
     mobile: Res<crate::ui::mobile::MobileLayout>,
     mut mobile_input: ResMut<crate::ui::mobile::MobileInput>,
     touches: Res<Touches>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
 ) {
     let is_title = *state.get() == GameState::TitleScreen;
 
@@ -456,6 +705,29 @@ pub fn title_screen_system(
     if title_state.art_handle.is_none() {
         title_state.art_handle = Some(generate_2400ad_title_bitmap(&mut images));
         title_state.dirty = true;
+    }
+
+    if mobile.active {
+        let size = windows
+            .single()
+            .map(|window| (window.width(), window.height()))
+            .unwrap_or((800.0, 360.0));
+        let layout = MobileArtLayout::for_window(size.0, size.1);
+        if title_state
+            .mobile_art
+            .as_ref()
+            .is_none_or(|(previous, _)| *previous != layout)
+        {
+            if let Some(source) = title_state
+                .art_handle
+                .as_ref()
+                .and_then(|handle| images.get(handle))
+            {
+                let image = generate_mobile_title_bitmap(source, layout);
+                title_state.mobile_art = Some((layout, images.add(image)));
+                title_state.dirty = true;
+            }
+        }
     }
 
     // [F2] 타이틀에서도 단색 CRT 팔레트 실시간 순환!
@@ -482,10 +754,15 @@ pub fn title_screen_system(
 
     // 마우스 호버 / 클릭 처리
     let mut trigger_idx = mobile_input.title_choice.take();
-    let touch_active = mobile.active && (touches.iter().next().is_some() || touches.any_just_pressed()
-        || touches.any_just_released() || touches.any_just_canceled());
+    let touch_active = mobile.active
+        && (touches.iter().next().is_some()
+            || touches.any_just_pressed()
+            || touches.any_just_released()
+            || touches.any_just_canceled());
     for (interaction, btn) in btn_query.iter_mut() {
-        if touch_active { continue; }
+        if touch_active {
+            continue;
+        }
         match *interaction {
             Interaction::Hovered => {
                 if title_state.selected != btn.0 {
@@ -524,10 +801,11 @@ pub fn title_screen_system(
                     pending_launch.request = Some(LaunchRequest::ContinueSaved);
                     return;
                 } else {
-                    title_state.notice = Some(
-                        "> 저장된 기록이 없습니다. '게임 시작'으로 새 여정을 시작하거나 게임 중 [F5]로 저장하세요."
-                            .to_string(),
-                    );
+                    title_state.notice = Some(if mobile.active {
+                        "저장된 기록이 없습니다. 게임 메뉴에서 저장하세요.".to_string()
+                    } else {
+                        "> 저장된 기록이 없습니다. '게임 시작'으로 새 여정을 시작하거나 게임 중 [F5]로 저장하세요.".to_string()
+                    });
                     title_state.dirty = true;
                 }
             }
@@ -579,6 +857,18 @@ pub fn title_screen_system(
         ),
     ];
 
+    if mobile.active {
+        spawn_mobile_title_screen(
+            &mut commands,
+            &title_state,
+            &screen_color,
+            &font,
+            &menu_items,
+        );
+        title_state.dirty = false;
+        return;
+    }
+
     commands
         .spawn((
             Node {
@@ -587,12 +877,11 @@ pub fn title_screen_system(
                 left: Val::Px(0.0),
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                flex_direction: if mobile.active { FlexDirection::Row } else { FlexDirection::Column },
+                flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 row_gap: Val::Px(14.0),
-                padding: UiRect::all(Val::Px(if mobile.active { 8.0 } else { 16.0 })),
-                column_gap: Val::Px(8.0),
+                padding: UiRect::all(Val::Px(16.0)),
                 ..default()
             },
             BackgroundColor(pal.void_bg),
@@ -603,9 +892,9 @@ pub fn title_screen_system(
             // [1] 상단 2400 A.D. 풍 1비트 비트맵 아트 + 실시간 순찰 스트립 컨테이너 (720 x 260)
             root.spawn((
                 Node {
-                    width: Val::Px(if mobile.active { TITLE_BMP_W as f32 } else { TITLE_DISPLAY_W }),
-                    height: Val::Px(if mobile.active { TITLE_BMP_H as f32 } else { TITLE_DISPLAY_H }),
-                    max_width: Val::Percent(if mobile.active { 43.0 } else { 96.0 }),
+                    width: Val::Px(TITLE_DISPLAY_W),
+                    height: Val::Px(TITLE_DISPLAY_H),
+                    max_width: Val::Percent(96.0),
                     position_type: PositionType::Relative,
                     overflow: Overflow::clip(),
                     ..default()
@@ -621,9 +910,8 @@ pub fn title_screen_system(
                             ..default()
                         },
                         Node {
-                            width: Val::Px(if mobile.active { TITLE_BMP_W as f32 } else { TITLE_DISPLAY_W }),
-                            height: Val::Px(if mobile.active { TITLE_BMP_H as f32 } else { TITLE_DISPLAY_H }),
-                            flex_shrink: 0.0,
+                            width: Val::Px(TITLE_DISPLAY_W),
+                            height: Val::Px(TITLE_DISPLAY_H),
                             ..default()
                         },
                         TitleArtImage,
@@ -631,7 +919,7 @@ pub fn title_screen_system(
                 }
 
                 // 하단 거리 위를 걷는 1비트 순찰 안드로이드 & 시민 디오라마 (tiles1bit.bmp 직접 사용!)
-                if let Some(sheet_img) = ts_image.filter(|_| !mobile.active) {
+                if let Some(sheet_img) = ts_image {
                     let actor_defs: [(i32, u32); 4] = [
                         (13, 0), // 순찰 안드로이드 MK-IV
                         (12, 2), // 은빛 안경 유리
@@ -641,9 +929,9 @@ pub fn title_screen_system(
                     for (slot, (char_type, phase)) in actor_defs.into_iter().enumerate() {
                         let start_x = title_state.patrol_x[slot];
                         let speed_px = title_state.patrol_speed[slot];
-                        let initial_rect = tile_sheet
-                            .as_ref()
-                            .and_then(|t| t.get_character_rect(face_index_from_char_type(char_type), 0));
+                        let initial_rect = tile_sheet.as_ref().and_then(|t| {
+                            t.get_character_rect(face_index_from_char_type(char_type), 0)
+                        });
                         art_box.spawn((
                             ImageNode {
                                 image: sheet_img.clone(),
@@ -677,11 +965,11 @@ pub fn title_screen_system(
             root.spawn((
                 Node {
                     width: Val::Px(TITLE_DISPLAY_W),
-                    max_width: Val::Percent(if mobile.active { 55.0 } else { 96.0 }),
+                    max_width: Val::Percent(96.0),
                     border: UiRect::all(Val::Px(2.0)),
-                    padding: UiRect::all(Val::Px(if mobile.active { 6.0 } else { 14.0 })),
+                    padding: UiRect::all(Val::Px(14.0)),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(if mobile.active { 4.0 } else { 8.0 }),
+                    row_gap: Val::Px(8.0),
                     ..default()
                 },
                 BackgroundColor(pal.panel_bg),
@@ -704,7 +992,7 @@ pub fn title_screen_system(
                     ))
                     .with_children(|hdr| {
                         hdr.spawn((
-                            Text::new(if mobile.active { "AVEJ // MuArae" } else { ":: SYSTEM COMMAND TERMINAL ::" }),
+                            Text::new(":: SYSTEM COMMAND TERMINAL ::"),
                             fixed_font(font.clone()),
                             TextColor(pal.primary),
                         ));
@@ -749,12 +1037,11 @@ pub fn title_screen_system(
                             Button,
                             Node {
                                 width: Val::Percent(100.0),
-                                padding: UiRect::axes(Val::Px(if mobile.active { 6.0 } else { 14.0 }), Val::Px(if mobile.active { 4.0 } else { 10.0 })),
+                                padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
                                 border: UiRect::all(Val::Px(1.0)),
-                                flex_direction: if mobile.active { FlexDirection::Column } else { FlexDirection::Row },
-                                min_height: Val::Px(if mobile.active { 48.0 } else { 0.0 }),
+                                flex_direction: FlexDirection::Row,
                                 justify_content: JustifyContent::SpaceBetween,
-                                align_items: if mobile.active { AlignItems::Start } else { AlignItems::Center },
+                                align_items: AlignItems::Center,
                                 ..default()
                             },
                             BackgroundColor(row_bg),
@@ -767,13 +1054,11 @@ pub fn title_screen_system(
                                 fixed_font(font.clone()),
                                 TextColor(title_color),
                             ));
-                            if !mobile.active || idx == 1 && save_preview.is_some() {
-                                row.spawn((
+                            row.spawn((
                                 Text::new(desc.clone()),
                                 fixed_font(font.clone()),
                                 TextColor(desc_color),
-                                ));
-                            }
+                            ));
                         });
                 }
 
@@ -786,7 +1071,7 @@ pub fn title_screen_system(
                 } else {
                     pal.text_monolog
                 };
-                if !mobile.active || title_state.notice.is_some() { menu_box.spawn((
+                menu_box.spawn((
                     Node {
                         margin: UiRect::top(Val::Px(4.0)),
                         ..default()
@@ -794,13 +1079,12 @@ pub fn title_screen_system(
                     Text::new(footer_msg),
                     fixed_font(font.clone()),
                     TextColor(footer_color),
-                )); }
+                ));
             });
 
             // [3] 하단 조작 키 & 크레딧 바 (16px 고정)
             root.spawn((
                 Node {
-                    display: if mobile.active { Display::None } else { Display::Flex },
                     width: Val::Px(TITLE_DISPLAY_W),
                     max_width: Val::Percent(96.0),
                     padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
@@ -866,5 +1150,46 @@ pub fn title_patrol_animation_system(
         let face = face_index_from_char_type(actor.char_type);
         img.rect = ts.get_character_rect(face, add_pattern);
         img.color = screen_color.color;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mobile_title_art_fills_equal_landscape_panels_at_integer_scale() {
+        for (width, height) in [
+            (600.0, 280.0),
+            (640.0, 320.0),
+            (800.0, 360.0),
+            (915.0, 412.0),
+        ] {
+            let layout = MobileArtLayout::for_window(width, height);
+            let rendered = layout.display_size();
+            let expected_width =
+                (width - 3.0 * MOBILE_TITLE_GAP) / 2.0 - 2.0 * (MOBILE_TITLE_PANEL_PADDING + 1.0);
+            let expected_height =
+                height - 2.0 * MOBILE_TITLE_GAP - 2.0 * (MOBILE_TITLE_PANEL_PADDING + 1.0);
+            assert!((0.0..2.0).contains(&(expected_width - rendered.x as f32)));
+            assert!((0.0..2.0).contains(&(expected_height - rendered.y as f32)));
+            assert!(matches!(layout.scale, 1 | 2));
+        }
+    }
+
+    #[test]
+    fn mobile_title_art_contains_original_logo_and_city_in_one_bit_pixels() {
+        let mut images = Assets::<Image>::default();
+        let original = generate_2400ad_title_bitmap(&mut images);
+        let layout = MobileArtLayout::for_window(800.0, 360.0);
+        let mobile = generate_mobile_title_bitmap(images.get(&original).unwrap(), layout);
+        let pixels = mobile.data.unwrap();
+        let width = layout.size.x as usize;
+        let split = width * (layout.size.y as usize / 2) * 4;
+        assert!(pixels[..split].iter().any(|&value| value == 255));
+        assert!(pixels[split..].iter().any(|&value| value == 255));
+        assert!(pixels
+            .chunks_exact(4)
+            .all(|pixel| pixel == [0; 4] || pixel == [255; 4]));
     }
 }
