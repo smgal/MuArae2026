@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 pub fn player_input_system(
     keyboard_input: Res<ButtonInput<KeyCode>>,
+    mobile: Res<crate::ui::mobile::MobileInput>,
     map_data: Res<MapData>,
     mut query: Query<(
         &mut Transform,
@@ -28,13 +29,13 @@ pub fn player_input_system(
     for (mut transform, mut tile_pos, mut direction, mut input_direction, mut player) in
         query.iter_mut()
     {
-        let mut move_direction = Vec2::ZERO;
-        let mut has_input = false;
+        let mut move_direction = mobile.movement;
+        let mut has_input = move_direction != Vec2::ZERO;
 
         // Reset input direction for this frame if we are going to calculate it fresh?
         // Actually, we want to capture the "pressed" state.
         // Let's calculate the raw input vector.
-        let mut raw_input = Vec2::ZERO;
+        let mut raw_input = move_direction;
 
         if keyboard_input.pressed(KeyCode::ArrowUp) {
             move_direction.y += 1.0;

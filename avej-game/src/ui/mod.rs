@@ -8,6 +8,7 @@ pub mod input;
 pub mod inventory;
 pub mod layout;
 pub mod map_overlay;
+pub mod mobile;
 pub mod status;
 pub mod title;
 

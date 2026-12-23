@@ -475,8 +475,9 @@ pub fn console_scroll_system(
     viewport_query: Query<&ComputedNode, (With<ConsoleViewport>, Without<ConsoleScrollContainer>)>,
     keyboard: Res<ButtonInput<KeyCode>>,
     mut wheel_reader: MessageReader<MouseWheel>,
+    mut mobile: ResMut<crate::ui::mobile::MobileInput>,
 ) {
-    let mut scroll_delta = 0.0;
+    let mut scroll_delta = std::mem::take(&mut mobile.log_scroll);
 
     // BookReader에서는 PageUp/PageDown을 책 페이지 넘기기에 양보
     if *state.get() != GameState::BookReader {

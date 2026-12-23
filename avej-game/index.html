@@ -2,35 +2,17 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>MuArae 2026 - Avej Game</title>
     <style>
-        /* 화면을 가득 채우고 스크롤을 방지합니다. */
-        body {
-            margin: 0;
-            padding: 0;
-            background-color: #1a1a1a;
-            color: white;
-            overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        /* Bevy가 생성하는 캔버스 스타일 */
-        canvas {
-            display: block;
-            image-rendering: pixelated; /* 도트 그래픽인 경우 선명하게 보여줍니다. */
-            outline: none;
-        }
-
-        /* 로딩 화면 스타일 (선택사항) */
-        #loading {
-            position: absolute;
-            z-index: 10;
-        }
+        @font-face { font-family: DungGeunMo; src: url('assets/fonts/DungGeunMo.ttf') format('truetype'); }
+        html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #030a0d; }
+        body { position: fixed; inset: 0; font: 16px DungGeunMo, monospace; color: #3af2ba; overscroll-behavior: none; }
+        #game { position: absolute; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overflow: hidden; }
+        #game-canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; outline: none; }
+        #loading, #rotate { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 16px; pointer-events: none; }
+        #rotate { display: none; background: #030a0d; pointer-events: auto; z-index: 2; }
+        @media (pointer: coarse) and (orientation: portrait) { #rotate { display: grid; } }
     </style>
     <!-- Trunk가 이 부분을 Rust 바이너리 파일로 교체합니다. -->
     <link data-trunk rel="rust" data-bin="avej-game" data-wasm-opt="2" />
@@ -38,17 +20,20 @@
     <link data-trunk rel="copy-dir" href="assets" />
 </head>
 <body>
+    <main id="game"><canvas id="game-canvas" aria-label="MuArae 게임 화면"></canvas></main>
     <div id="loading">게임을 불러오고 있습니다...</div>
+    <div id="rotate">MuArae 2026<br><br>가로 모드로 돌려주세요.</div>
     <script>
-        // Bevy가 로드가 완료되면 로딩 메시지를 숨기는 간단한 로직입니다.
-        window.addEventListener('load', () => {
-            // Bevy는 보통 로드 후 자동으로 canvas를 생성하므로 
-            // 조금 뒤에 로딩바를 제거하거나 게임 내 UI로 대체하면 됩니다.
-            setTimeout(() => {
-                const loading = document.getElementById('loading');
-                if (loading) loading.style.display = 'none';
-            }, 2000);
+        window.addEventListener('TrunkApplicationStarted', () => {
+            document.getElementById('loading').style.display = 'none';
         });
+        // The canvas is resized by Bevy after startup, including at high device pixel ratios.
+        const canvas = document.getElementById('game-canvas');
+        const observer = new MutationObserver(() => {
+            document.getElementById('loading').style.display = 'none';
+            observer.disconnect();
+        });
+        observer.observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
     </script>
 </body>
 </html>

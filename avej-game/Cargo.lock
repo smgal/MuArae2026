@@ -315,6 +315,7 @@ dependencies = [
  "bevy",
  "serde",
  "serde_json",
+ "web-sys",
 ]
 
 [[package]]

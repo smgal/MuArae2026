@@ -82,7 +82,7 @@ pub fn context_dock_render_system(
     mystery: Res<MysteryState>,
     city: Res<CityState>,
     inv_query: Query<(Ref<Inventory>,), With<Player>>,
-    body_query: Query<(Entity, Option<&Children>), With<ContextDockBody>>,
+    mut body_query: Query<(Entity, Option<&Children>, Option<&mut bevy::ui::ScrollPosition>), With<ContextDockBody>>,
     mut tab_btn_query: Query<(
         &ContextTabBtn,
         &mut BackgroundColor,
@@ -91,6 +91,7 @@ pub fn context_dock_render_system(
     )>,
     mut tab_text_query: Query<&mut TextColor>,
     asset_server: Res<AssetServer>,
+    mobile: Res<crate::ui::mobile::MobileLayout>,
 ) {
     let inv_changed = inv_query
         .iter()
@@ -135,9 +136,12 @@ pub fn context_dock_render_system(
     }
 
     // 2. 본문 재구성
-    let Ok((body_entity, children)) = body_query.single() else {
+    let Ok((body_entity, children, scroll)) = body_query.single_mut() else {
         return;
     };
+    if dock.active_tab == ContextTab::Book && book.is_changed() {
+        if let Some(mut scroll) = scroll { scroll.0 = Vec2::ZERO; }
+    }
     if let Some(children) = children {
         for child in children.iter() {
             commands.entity(child).despawn();
@@ -188,10 +192,11 @@ pub fn context_dock_render_system(
                 &item_registry,
                 pal,
                 &font,
+                mobile.active,
             );
         }
         ContextTab::Book => {
-            build_book_body(&mut commands, body_entity, &book, pal, &font);
+            build_book_body(&mut commands, body_entity, &book, pal, &font, mobile.active);
         }
     }
 
@@ -241,6 +246,7 @@ fn build_held_items_body(
                         true,
                         pal,
                         font,
+                        false,
                     );
                 });
         }
@@ -380,6 +386,7 @@ fn build_dialogue_body(
     item_registry: &ItemRegistry,
     pal: &crate::core::theme::ThemePalette,
     font: &Handle<Font>,
+    mobile: bool,
 ) {
     let held_info = equipped.index.and_then(|idx| {
         inventory
@@ -394,6 +401,7 @@ fn build_dialogue_body(
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(8.0),
+                flex_shrink: if mobile { 0.0 } else { 1.0 },
                 ..default()
             })
             .with_children(|top| {
@@ -412,7 +420,9 @@ fn build_dialogue_body(
                     BorderColor::from(pal.primary_dim),
                 ))
                 .with_children(|hdr| {
-                    let header_msg = if dialogue.is_open() {
+                    let header_msg = if mobile && dialogue.is_open() {
+                        format!("{} — 키워드 선택", dialogue.npc_name)
+                    } else if dialogue.is_open() {
                         format!("{} — 키워드 선택 ([Tab] 증거 교체)", dialogue.npc_name)
                     } else {
                         "수집된 대화 키워드 (NPC와 [W]→[A]로 대화)".to_string()
@@ -422,7 +432,7 @@ fn build_dialogue_body(
                         fixed_font(font.clone()),
                         TextColor(pal.text_monolog),
                     ));
-                    if dialogue.is_open() {
+                    if dialogue.is_open() && !mobile {
                         spawn_dock_action_btn(
                             hdr,
                             "[Esc] 닫기",
@@ -430,6 +440,7 @@ fn build_dialogue_body(
                             false,
                             pal,
                             font,
+                            false,
                         );
                     }
                 });
@@ -459,6 +470,7 @@ fn build_dialogue_body(
                                     Button,
                                     Node {
                                         padding: UiRect::axes(Val::Px(10.0), Val::Px(5.0)),
+                                        min_height: Val::Px(if mobile { 48.0 } else { 0.0 }),
                                         border: UiRect::all(Val::Px(1.0)),
                                         justify_content: JustifyContent::Center,
                                         align_items: AlignItems::Center,
@@ -485,6 +497,7 @@ fn build_dialogue_body(
                                 Button,
                                 Node {
                                     padding: UiRect::axes(Val::Px(9.0), Val::Px(5.0)),
+                                    min_height: Val::Px(if mobile { 48.0 } else { 0.0 }),
                                     border: UiRect::all(Val::Px(1.0)),
                                     justify_content: JustifyContent::Center,
                                     align_items: AlignItems::Center,
@@ -521,6 +534,7 @@ fn build_book_body(
     book: &BookReaderState,
     pal: &crate::core::theme::ThemePalette,
     font: &Handle<Font>,
+    mobile: bool,
 ) {
     commands.entity(body_entity).with_children(|parent| {
         // 상단: 책 제목 + 인라인 페이지 네비게이션 + 본문 (컴팩트 최적화)
@@ -529,6 +543,7 @@ fn build_book_body(
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(6.0),
+                flex_shrink: if mobile { 0.0 } else { 1.0 },
                 ..default()
             })
             .with_children(|top| {
@@ -569,6 +584,7 @@ fn build_book_body(
                             false,
                             pal,
                             font,
+                            mobile,
                         );
                         spawn_dock_action_btn(
                             nav,
@@ -577,6 +593,7 @@ fn build_book_body(
                             true,
                             pal,
                             font,
+                            mobile,
                         );
                         spawn_dock_action_btn(
                             nav,
@@ -585,6 +602,7 @@ fn build_book_body(
                             false,
                             pal,
                             font,
+                            mobile,
                         );
                     });
                 });
@@ -681,12 +699,14 @@ fn spawn_dock_action_btn(
     highlight: bool,
     pal: &crate::core::theme::ThemePalette,
     font: &Handle<Font>,
+    mobile: bool,
 ) {
     parent
         .spawn((
             Button,
             Node {
                 padding: UiRect::axes(Val::Px(8.0), Val::Px(4.0)),
+                min_height: Val::Px(if mobile { 48.0 } else { 0.0 }),
                 border: UiRect::all(Val::Px(1.0)),
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,

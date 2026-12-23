@@ -31,7 +31,9 @@ fn resolve_asset_path() -> String {
 }
 
 fn main() {
+    let mobile = ui::mobile::MobileLayout::detect();
     App::new()
+        .insert_resource(mobile)
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
@@ -39,10 +41,14 @@ fn main() {
                         title: core::WINDOW_TITLE.into(),
                         resolution: (core::WINDOW_WIDTH, core::WINDOW_HEIGHT).into(),
                         resize_constraints: WindowResizeConstraints {
-                            min_width: core::WINDOW_MIN_WIDTH,
-                            min_height: core::WINDOW_MIN_HEIGHT,
+                            min_width: if mobile.active { 1.0 } else { core::WINDOW_MIN_WIDTH },
+                            min_height: if mobile.active { 1.0 } else { core::WINDOW_MIN_HEIGHT },
                             ..default()
                         },
+                        #[cfg(target_arch = "wasm32")]
+                        canvas: Some("#game-canvas".into()),
+                        #[cfg(target_arch = "wasm32")]
+                        fit_canvas_to_parent: true,
                         ..default()
                     }),
                     ..default()

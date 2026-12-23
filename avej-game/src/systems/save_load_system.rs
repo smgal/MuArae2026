@@ -72,6 +72,15 @@ pub fn persist_save_data(world: &mut World, data: SaveData) -> Result<String, St
             .map_err(|e| e.to_string())?;
     }
 
+    #[cfg(target_arch = "wasm32")]
+    {
+        let json = serde_json::to_string(&data).map_err(|e| e.to_string())?;
+        let storage = web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+            .ok_or_else(|| "브라우저 저장소를 사용할 수 없습니다 (현재 세션에는 기록됨).".to_string())?;
+        storage.set_item("muarae2026.save.v1", &json)
+            .map_err(|_| "브라우저 저장 공간에 기록하지 못했습니다.".to_string())?;
+    }
+
     Ok(loc)
 }
 
@@ -92,6 +101,13 @@ pub fn load_persisted_save(cache: Option<&SessionSaveCache>) -> Option<SaveData>
                     return Some(save_data);
                 }
             }
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+        if let Ok(Some(json)) = storage.get_item("muarae2026.save.v1") {
+            if let Ok(data) = serde_json::from_str::<SaveData>(&json) { return Some(data); }
         }
     }
 

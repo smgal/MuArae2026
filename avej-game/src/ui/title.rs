@@ -439,6 +439,9 @@ pub fn title_screen_system(
     asset_server: Res<AssetServer>,
     root_query: Query<Entity, With<TitleScreenRoot>>,
     mut btn_query: Query<(&Interaction, &TitleMenuButton), (Changed<Interaction>, With<Button>)>,
+    mobile: Res<crate::ui::mobile::MobileLayout>,
+    mut mobile_input: ResMut<crate::ui::mobile::MobileInput>,
+    touches: Res<Touches>,
 ) {
     let is_title = *state.get() == GameState::TitleScreen;
 
@@ -478,8 +481,11 @@ pub fn title_screen_system(
     }
 
     // 마우스 호버 / 클릭 처리
-    let mut trigger_idx: Option<usize> = None;
+    let mut trigger_idx = mobile_input.title_choice.take();
+    let touch_active = mobile.active && (touches.iter().next().is_some() || touches.any_just_pressed()
+        || touches.any_just_released() || touches.any_just_canceled());
     for (interaction, btn) in btn_query.iter_mut() {
+        if touch_active { continue; }
         match *interaction {
             Interaction::Hovered => {
                 if title_state.selected != btn.0 {
@@ -581,11 +587,12 @@ pub fn title_screen_system(
                 left: Val::Px(0.0),
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
+                flex_direction: if mobile.active { FlexDirection::Row } else { FlexDirection::Column },
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
                 row_gap: Val::Px(14.0),
-                padding: UiRect::all(Val::Px(16.0)),
+                padding: UiRect::all(Val::Px(if mobile.active { 8.0 } else { 16.0 })),
+                column_gap: Val::Px(8.0),
                 ..default()
             },
             BackgroundColor(pal.void_bg),
@@ -596,9 +603,9 @@ pub fn title_screen_system(
             // [1] 상단 2400 A.D. 풍 1비트 비트맵 아트 + 실시간 순찰 스트립 컨테이너 (720 x 260)
             root.spawn((
                 Node {
-                    width: Val::Px(TITLE_DISPLAY_W),
-                    height: Val::Px(TITLE_DISPLAY_H),
-                    max_width: Val::Percent(96.0),
+                    width: Val::Px(if mobile.active { TITLE_BMP_W as f32 } else { TITLE_DISPLAY_W }),
+                    height: Val::Px(if mobile.active { TITLE_BMP_H as f32 } else { TITLE_DISPLAY_H }),
+                    max_width: Val::Percent(if mobile.active { 43.0 } else { 96.0 }),
                     position_type: PositionType::Relative,
                     overflow: Overflow::clip(),
                     ..default()
@@ -614,8 +621,9 @@ pub fn title_screen_system(
                             ..default()
                         },
                         Node {
-                            width: Val::Px(TITLE_DISPLAY_W),
-                            height: Val::Px(TITLE_DISPLAY_H),
+                            width: Val::Px(if mobile.active { TITLE_BMP_W as f32 } else { TITLE_DISPLAY_W }),
+                            height: Val::Px(if mobile.active { TITLE_BMP_H as f32 } else { TITLE_DISPLAY_H }),
+                            flex_shrink: 0.0,
                             ..default()
                         },
                         TitleArtImage,
@@ -623,7 +631,7 @@ pub fn title_screen_system(
                 }
 
                 // 하단 거리 위를 걷는 1비트 순찰 안드로이드 & 시민 디오라마 (tiles1bit.bmp 직접 사용!)
-                if let Some(sheet_img) = ts_image {
+                if let Some(sheet_img) = ts_image.filter(|_| !mobile.active) {
                     let actor_defs: [(i32, u32); 4] = [
                         (13, 0), // 순찰 안드로이드 MK-IV
                         (12, 2), // 은빛 안경 유리
@@ -669,11 +677,11 @@ pub fn title_screen_system(
             root.spawn((
                 Node {
                     width: Val::Px(TITLE_DISPLAY_W),
-                    max_width: Val::Percent(96.0),
+                    max_width: Val::Percent(if mobile.active { 55.0 } else { 96.0 }),
                     border: UiRect::all(Val::Px(2.0)),
-                    padding: UiRect::all(Val::Px(14.0)),
+                    padding: UiRect::all(Val::Px(if mobile.active { 6.0 } else { 14.0 })),
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
+                    row_gap: Val::Px(if mobile.active { 4.0 } else { 8.0 }),
                     ..default()
                 },
                 BackgroundColor(pal.panel_bg),
@@ -696,7 +704,7 @@ pub fn title_screen_system(
                     ))
                     .with_children(|hdr| {
                         hdr.spawn((
-                            Text::new(":: SYSTEM COMMAND TERMINAL ::"),
+                            Text::new(if mobile.active { "AVEJ // MuArae" } else { ":: SYSTEM COMMAND TERMINAL ::" }),
                             fixed_font(font.clone()),
                             TextColor(pal.primary),
                         ));
@@ -741,11 +749,12 @@ pub fn title_screen_system(
                             Button,
                             Node {
                                 width: Val::Percent(100.0),
-                                padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)),
+                                padding: UiRect::axes(Val::Px(if mobile.active { 6.0 } else { 14.0 }), Val::Px(if mobile.active { 4.0 } else { 10.0 })),
                                 border: UiRect::all(Val::Px(1.0)),
-                                flex_direction: FlexDirection::Row,
+                                flex_direction: if mobile.active { FlexDirection::Column } else { FlexDirection::Row },
+                                min_height: Val::Px(if mobile.active { 48.0 } else { 0.0 }),
                                 justify_content: JustifyContent::SpaceBetween,
-                                align_items: AlignItems::Center,
+                                align_items: if mobile.active { AlignItems::Start } else { AlignItems::Center },
                                 ..default()
                             },
                             BackgroundColor(row_bg),
@@ -758,11 +767,13 @@ pub fn title_screen_system(
                                 fixed_font(font.clone()),
                                 TextColor(title_color),
                             ));
-                            row.spawn((
+                            if !mobile.active || idx == 1 && save_preview.is_some() {
+                                row.spawn((
                                 Text::new(desc.clone()),
                                 fixed_font(font.clone()),
                                 TextColor(desc_color),
-                            ));
+                                ));
+                            }
                         });
                 }
 
@@ -775,7 +786,7 @@ pub fn title_screen_system(
                 } else {
                     pal.text_monolog
                 };
-                menu_box.spawn((
+                if !mobile.active || title_state.notice.is_some() { menu_box.spawn((
                     Node {
                         margin: UiRect::top(Val::Px(4.0)),
                         ..default()
@@ -783,12 +794,13 @@ pub fn title_screen_system(
                     Text::new(footer_msg),
                     fixed_font(font.clone()),
                     TextColor(footer_color),
-                ));
+                )); }
             });
 
             // [3] 하단 조작 키 & 크레딧 바 (16px 고정)
             root.spawn((
                 Node {
+                    display: if mobile.active { Display::None } else { Display::Flex },
                     width: Val::Px(TITLE_DISPLAY_W),
                     max_width: Val::Percent(96.0),
                     padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),

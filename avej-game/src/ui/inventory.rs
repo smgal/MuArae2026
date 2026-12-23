@@ -12,6 +12,9 @@ use bevy::prelude::*;
 #[derive(Component)]
 pub struct InventoryUiRoot;
 
+#[derive(Component)]
+pub(crate) struct InventoryList;
+
 /// 인벤토리 모달 내부 선택 커서 상태
 #[derive(Resource, Default)]
 pub struct InventoryModalState {
@@ -33,6 +36,8 @@ pub fn inventory_ui_system(
     item_registry: Res<ItemRegistry>,
     screen_color: Res<ScreenColorMask>,
     asset_server: Res<AssetServer>,
+    mobile: Res<crate::ui::mobile::MobileLayout>,
+    list_scroll: Query<&bevy::ui::ScrollPosition, With<InventoryList>>,
 ) {
     let is_modal_open = *state.get() == GameState::InventoryModal;
 
@@ -104,6 +109,7 @@ pub fn inventory_ui_system(
     let font = asset_server.load(UI_FONT_PATH);
     let pal = &screen_color.palette;
 
+    let scroll = if mobile.active { list_scroll.iter().next().map_or(Vec2::ZERO, |pos| pos.0) } else { Vec2::ZERO };
     spawn_inventory_modal(
         &mut commands,
         player_data.map(|(p, inv, ab, pr)| (p, inv.into_inner(), ab, pr)),
@@ -112,6 +118,8 @@ pub fn inventory_ui_system(
         modal_state.selected_index,
         pal,
         &font,
+        mobile.active,
+        scroll,
     );
     modal_state.dirty = false;
 }
@@ -124,6 +132,8 @@ fn spawn_inventory_modal(
     selected_idx: usize,
     pal: &crate::core::theme::ThemePalette,
     font: &Handle<Font>,
+    mobile: bool,
+    scroll: Vec2,
 ) {
     // 반투명 흑색 백드롭 (전체 화면 덮음)
     commands
@@ -148,9 +158,9 @@ fn spawn_inventory_modal(
                 .spawn((
                     Node {
                         width: Val::Px(740.0),
-                        height: Val::Px(440.0),
+                        height: if mobile { Val::Percent(96.0) } else { Val::Px(440.0) },
                         max_width: Val::Percent(94.0),
-                        max_height: Val::Percent(90.0),
+                        max_height: Val::Percent(if mobile { 96.0 } else { 90.0 }),
                         border: UiRect::all(Val::Px(2.0)),
                         flex_direction: FlexDirection::Column,
                         ..default()
@@ -191,8 +201,9 @@ fn spawn_inventory_modal(
                         .spawn(Node {
                             width: Val::Percent(100.0),
                             flex_grow: 1.0,
-                            padding: UiRect::all(Val::Px(14.0)),
-                            column_gap: Val::Px(14.0),
+                            min_height: Val::Px(0.0),
+                            padding: UiRect::all(Val::Px(if mobile { 4.0 } else { 14.0 })),
+                            column_gap: Val::Px(if mobile { 4.0 } else { 14.0 }),
                             flex_direction: FlexDirection::Row,
                             ..default()
                         })
@@ -203,14 +214,17 @@ fn spawn_inventory_modal(
                                     width: Val::Percent(50.0),
                                     height: Val::Percent(100.0),
                                     border: UiRect::all(Val::Px(1.0)),
-                                    padding: UiRect::all(Val::Px(10.0)),
+                                    padding: UiRect::all(Val::Px(if mobile { 4.0 } else { 10.0 })),
                                     flex_direction: FlexDirection::Column,
                                     row_gap: Val::Px(6.0),
-                                    overflow: Overflow::clip(),
+                                    overflow: if mobile { Overflow::scroll_y() } else { Overflow::clip() },
                                     ..default()
                                 },
                                 BackgroundColor(pal.void_bg),
                                 BorderColor::from(pal.border),
+                                crate::ui::mobile::MobileScroll,
+                                InventoryList,
+                                bevy::ui::ScrollPosition(scroll),
                             ))
                             .with_children(|list| {
                                 if let Some((_, inv, _, _)) = player_data {
@@ -237,7 +251,8 @@ fn spawn_inventory_modal(
                                                 Button,
                                                 Node {
                                                     width: Val::Percent(100.0),
-                                                    height: Val::Px(32.0),
+                                                    height: Val::Px(if mobile { 48.0 } else { 32.0 }),
+                                                    flex_shrink: if mobile { 0.0 } else { 1.0 },
                                                     padding: UiRect::horizontal(Val::Px(8.0)),
                                                     flex_direction: FlexDirection::Row,
                                                     align_items: AlignItems::Center,
@@ -287,7 +302,7 @@ fn spawn_inventory_modal(
                                 width: Val::Percent(50.0),
                                 height: Val::Percent(100.0),
                                 flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(10.0),
+                                row_gap: Val::Px(if mobile { 4.0 } else { 10.0 }),
                                 ..default()
                             })
                             .with_children(|right| {
@@ -298,7 +313,7 @@ fn spawn_inventory_modal(
                                             width: Val::Percent(100.0),
                                             flex_grow: 0.62,
                                             border: UiRect::all(Val::Px(1.0)),
-                                            padding: UiRect::all(Val::Px(12.0)),
+                                            padding: UiRect::all(Val::Px(if mobile { 4.0 } else { 12.0 })),
                                             flex_direction: FlexDirection::Column,
                                             row_gap: Val::Px(8.0),
                                             ..default()
@@ -355,7 +370,7 @@ fn spawn_inventory_modal(
                                             width: Val::Percent(100.0),
                                             flex_grow: 0.38,
                                             border: UiRect::all(Val::Px(1.0)),
-                                            padding: UiRect::all(Val::Px(12.0)),
+                                            padding: UiRect::all(Val::Px(if mobile { 4.0 } else { 12.0 })),
                                             flex_direction: FlexDirection::Column,
                                             row_gap: Val::Px(6.0),
                                             ..default()
@@ -410,11 +425,11 @@ fn spawn_inventory_modal(
                                 ..default()
                             })
                             .with_children(|left_btns| {
-                                left_btns.spawn((
+                                if !mobile { left_btns.spawn((
                                     Text::new("[↑↓] 항목 이동"),
                                     fixed_font(font.clone()),
                                     TextColor(pal.primary_mid),
-                                ));
+                                )); }
                                 left_btns
                                     .spawn((
                                         Button,

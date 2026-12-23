@@ -649,6 +649,8 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     let mut act_restart = false;
     let mut act_quick_save = false;
     let mut act_return_title = false;
+    let mut act_clear_focus = false;
+    let mut act_quick_load = false;
 
     for action in ui_actions {
         match action {
@@ -662,6 +664,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             ButtonAction::Action => act_primary = true,
             ButtonAction::CycleFocusPrev => act_cycle_focus = -1,
             ButtonAction::CycleFocusNext => act_cycle_focus = 1,
+            ButtonAction::ClearFocus => act_clear_focus = true,
             ButtonAction::CycleEquippedNext => act_cycle_equip = 1,
             ButtonAction::SelectEquipped(opt_idx) => {
                 let already_selected = world.resource::<EquippedItem>().index == opt_idx;
@@ -712,6 +715,19 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
             ButtonAction::BookClose => act_book_close = true,
             ButtonAction::RestartDemo => act_restart = true,
             ButtonAction::QuickSave => act_quick_save = true,
+            ButtonAction::QuickLoad => act_quick_load = true,
+            ButtonAction::ToggleMap | ButtonAction::MapToggleMode | ButtonAction::MapClose => {
+                use crate::ui::map_overlay::MapOverlayState;
+                let mut overlay = world.resource_mut::<MapOverlayState>();
+                match action {
+                    ButtonAction::ToggleMap if current_state == GameState::Exploring => overlay.open = !overlay.open,
+                    ButtonAction::MapToggleMode if overlay.open => overlay.mode = overlay.mode.toggle(),
+                    ButtonAction::MapClose => overlay.open = false,
+                    _ => {}
+                }
+                overlay.ui_dirty = true;
+                overlay.last_render_key = None;
+            }
             ButtonAction::ReturnToTitle => act_return_title = true,
             ButtonAction::InventorySelect(idx) => {
                 let mut ms = world.resource_mut::<InventoryModalState>();
@@ -742,6 +758,16 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     }
     if act_quick_save {
         quick_save_exclusive(world);
+        if current_state == GameState::HelpModal && world.resource::<crate::ui::mobile::MobileLayout>().active {
+            world.resource_mut::<NextState<GameState>>().set(GameState::Exploring);
+        }
+        return;
+    }
+    if act_quick_load {
+        continue_saved_game_exclusive(world);
+        if current_state == GameState::HelpModal {
+            world.resource_mut::<NextState<GameState>>().set(GameState::Exploring);
+        }
         return;
     }
     if act_return_title {
@@ -974,7 +1000,7 @@ pub fn handle_map_triggers_exclusive(world: &mut World) {
     }
 
     // ==================== EXPLORING 상태 처리 ====================
-    if key_esc {
+    if key_esc || act_clear_focus {
         world.resource_mut::<FocusCache>().clear_manual();
     }
 

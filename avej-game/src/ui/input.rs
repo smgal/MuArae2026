@@ -13,6 +13,7 @@ pub enum ButtonAction {
     Action,
     CycleFocusPrev,
     CycleFocusNext,
+    ClearFocus,
 
     // 손에 든 물건
     CycleEquippedNext,
@@ -33,6 +34,10 @@ pub enum ButtonAction {
     CycleTheme,
     ToggleHelp,
     QuickSave,
+    QuickLoad,
+    ToggleMap,
+    MapToggleMode,
+    MapClose,
     ReturnToTitle,
     InventorySelect(usize),
     InventoryEquipSelected,
@@ -90,6 +95,8 @@ pub fn input_ui_system(
     >,
     mut action_queue: ResMut<UiActionQueue>,
     screen_color: Res<ScreenColorMask>,
+    mobile: Res<crate::ui::mobile::MobileLayout>,
+    touches: Res<Touches>,
 ) {
     let pal = &screen_color.palette;
     for (interaction, button, mut bg_color) in &mut interaction_query {
@@ -100,7 +107,15 @@ pub fn input_ui_system(
                 } else {
                     pal.panel_bg_alt
                 });
-                action_queue.actions.push(button.action.clone());
+                // Mobile touch gestures are individually routed by touch ID so a
+                // movement finger cannot steal a second finger's action.
+                if !mobile.active || (touches.iter().next().is_none()
+                    && !touches.any_just_pressed()
+                    && !touches.any_just_released()
+                    && !touches.any_just_canceled())
+                {
+                    action_queue.actions.push(button.action.clone());
+                }
             }
             Interaction::Hovered => {
                 *bg_color = BackgroundColor(if button.is_primary {

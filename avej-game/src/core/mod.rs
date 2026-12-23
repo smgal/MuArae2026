@@ -52,6 +52,8 @@ impl Plugin for GamePlugin {
             .insert_resource(crate::maps::CurrentMapScript::default())
             .insert_resource(crate::systems::inventory::InventoryActionQueue::default())
             .insert_resource(crate::ui::input::UiActionQueue::default())
+            .init_resource::<crate::ui::mobile::MobileLayout>()
+            .init_resource::<crate::ui::mobile::MobileInput>()
             .insert_resource(crate::ui::console::ConsoleLog::new())
             .insert_resource(crate::ui::console::ActionLog::default())
             .insert_resource(crate::ui::console::UnifiedLog::default())
@@ -81,6 +83,7 @@ impl Plugin for GamePlugin {
                     crate::ui::title::title_screen_system,
                     crate::ui::title::title_patrol_animation_system,
                     crate::ui::layout::sync_gameplay_ui_visibility_system,
+                    crate::ui::mobile::update_layout,
                     crate::systems::save_load_system::save_load_hotkey_system,
                     crate::systems::inventory::inventory_system,
                     crate::systems::tile_animation::tile_animation_system,
@@ -138,6 +141,9 @@ impl Plugin for GamePlugin {
                 ),
             )
             // PreUpdate에서 통합 트리거 및 상태 전이 처리
-            .add_systems(PreUpdate, crate::maps::handle_map_triggers_exclusive);
+            .add_systems(PreUpdate, (
+                crate::ui::mobile::handle_touch_input.after(bevy::input::InputSystems),
+                crate::maps::handle_map_triggers_exclusive,
+            ).chain());
     }
 }

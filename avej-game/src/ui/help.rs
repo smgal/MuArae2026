@@ -19,6 +19,7 @@ pub fn help_ui_system(
     query_ui: Query<Entity, With<HelpModalRoot>>,
     screen_color: Res<ScreenColorMask>,
     asset_server: Res<AssetServer>,
+    mobile: Res<crate::ui::mobile::MobileLayout>,
 ) {
     let is_open = *state.get() == GameState::HelpModal;
     if !is_open {
@@ -43,6 +44,11 @@ pub fn help_ui_system(
 
     let font = asset_server.load(UI_FONT_PATH);
     let pal = &screen_color.palette;
+
+    if mobile.active {
+        spawn_mobile_menu(&mut commands, &font, pal);
+        return;
+    }
 
     let entries = [
         ("[방향키]", "캐릭터 이동 (시야·부드러운 그림자 실시간 갱신)"),
@@ -243,6 +249,34 @@ pub fn help_ui_system(
                                 ));
                             });
                         });
+                });
+        });
+}
+
+fn spawn_mobile_menu(commands: &mut Commands, font: &Handle<Font>, pal: &crate::core::theme::ThemePalette) {
+    use crate::ui::mobile::spawn_button;
+    commands.spawn((Node { position_type: PositionType::Absolute, width: Val::Percent(100.0),
+        height: Val::Percent(100.0), align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center, ..default() },
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.84)), GlobalZIndex(50), HelpModalRoot))
+        .with_children(|root| {
+            root.spawn((Node { width: Val::Px(520.0), max_width: Val::Percent(92.0),
+                flex_direction: FlexDirection::Column, padding: UiRect::all(Val::Px(8.0)),
+                row_gap: Val::Px(6.0), border: UiRect::all(Val::Px(1.0)), ..default() },
+                BackgroundColor(pal.panel_bg), BorderColor::from(pal.primary)))
+                .with_children(|menu| {
+                    menu.spawn((Text::new("메뉴 · 터치 조작"), fixed_font(font.clone()), TextColor(pal.primary)));
+                    menu.spawn((Text::new("왼손으로 이동 · 오른손으로 보기/찾기/대화/실행\n손에 든 물건을 터치해서 교체 · 기록은 위아래로 밀기"),
+                        fixed_font(font.clone()), TextColor(pal.text_monolog)));
+                    for items in [
+                        [("저장", ButtonAction::QuickSave), ("불러오기", ButtonAction::QuickLoad)],
+                        [("색조 전환", ButtonAction::CycleTheme), ("타이틀", ButtonAction::ReturnToTitle)],
+                    ] {
+                        menu.spawn(Node { width: Val::Percent(100.0), column_gap: Val::Px(6.0), ..default() })
+                            .with_children(|row| for (label, action) in items { spawn_button(row, label, action, font, pal); });
+                    }
+                    menu.spawn(Node { width: Val::Percent(100.0), ..default() })
+                        .with_children(|row| spawn_button(row, "닫기", ButtonAction::CloseModal, font, pal));
                 });
         });
 }

@@ -8,6 +8,9 @@ bevy = { version = "0.18", features = ["default_font"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Window", "MediaQueryList", "Location", "Storage"] }
+
 [profile.dev.package.cosmic-text]
 opt-level = 3
 

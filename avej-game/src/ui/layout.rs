@@ -64,6 +64,7 @@ pub fn setup_ui_layout_system(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     screen_color: Res<ScreenColorMask>,
+    mobile: Res<crate::ui::mobile::MobileLayout>,
 ) {
     let font_handle: Handle<Font> = asset_server.load(UI_FONT_PATH);
     let pal = &screen_color.palette;
@@ -79,6 +80,11 @@ pub fn setup_ui_layout_system(
         Transform::from_xyz(0.0, 0.0, 5000.0),
         IsDefaultUiCamera,
     ));
+
+    if mobile.active {
+        crate::ui::mobile::spawn_gameplay(&mut commands, &font_handle, pal);
+        return;
+    }
 
     // Root Container (100% × 100%, 투명! — [L2] 맵 뷰포트가 MainCamera(order 0)로 투과되어야 함)
     // 외곽 12px 여백과 중앙 12px 구분선은 별도 void_bg 스트립으로 그려 맵 구멍만 정확히 비운다.

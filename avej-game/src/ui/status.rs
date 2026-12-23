@@ -218,6 +218,7 @@ pub fn focus_dock_update_system(
         Without<PrimaryActionBtn>,
     >,
     mut btn_text_color_q: Query<&mut TextColor>,
+    mobile: Res<crate::ui::mobile::MobileLayout>,
 ) {
     let pal = &screen_color.palette;
 
@@ -251,6 +252,7 @@ pub fn focus_dock_update_system(
         Some((_, name, _, _)) => format!("[Z] 손: {}", name),
         None => "[Z] 손: 맨손".to_string(),
     };
+    let held_str = if mobile.active { held_str.trim_start_matches("[Z] ").to_string() } else { held_str };
     for mut text in held_text_q.iter_mut() {
         if text.0 != held_str {
             text.0 = held_str.clone();
@@ -375,6 +377,9 @@ pub fn focus_dock_update_system(
         }
     };
 
+    let primary_label = if mobile.active {
+        primary_label.split_once("] ").map_or(primary_label.as_str(), |(_, action)| action).to_string()
+    } else { primary_label };
     for mut text in focus_text_q.iter_mut() {
         if text.0 != summary {
             text.0 = summary.clone();

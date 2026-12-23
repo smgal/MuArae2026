@@ -303,6 +303,7 @@ pub fn map_overlay_system(
     root_q: Query<Entity, With<MapOverlayRoot>>,
     mut header_q: Query<&mut Text, With<MapOverlayHeaderText>>,
     btn_q: Query<(&Interaction, &MapOverlayBtn), Changed<Interaction>>,
+    mobile: Res<crate::ui::mobile::MobileLayout>,
 ) {
     // 타이틀 화면 등 Exploring 외 상태에서는 자동 닫힘
     if *state.get() != GameState::Exploring {
@@ -427,6 +428,10 @@ pub fn map_overlay_system(
         return;
     };
     let font = asset_server.load(UI_FONT_PATH);
+    if mobile.active {
+        spawn_mobile_map(&mut commands, &font, pal, tex_handle, &header_str, overlay.mode);
+        return;
+    }
     let toggle_label = match overlay.mode {
         MapOverlayMode::CenteredZoom => "[Tab] 전체 지도",
         MapOverlayMode::FullMap => "[Tab] 현재 위치 확대",
@@ -577,6 +582,33 @@ pub fn map_overlay_system(
                             ));
                         }
                     });
+                });
+        });
+}
+
+fn spawn_mobile_map(commands: &mut Commands, font: &Handle<Font>, pal: &ThemePalette,
+    texture: Handle<Image>, header: &str, mode: MapOverlayMode) {
+    use crate::ui::input::ButtonAction;
+    use crate::ui::mobile::spawn_button;
+    commands.spawn((Node { position_type: PositionType::Absolute, width: Val::Percent(100.0),
+        height: Val::Percent(100.0), align_items: AlignItems::Center, justify_content: JustifyContent::Center,
+        ..default() }, BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.84)), GlobalZIndex(48), MapOverlayRoot))
+        .with_children(|root| {
+            root.spawn((Node { padding: UiRect::all(Val::Px(4.0)), column_gap: Val::Px(8.0),
+                border: UiRect::all(Val::Px(1.0)), max_width: Val::Percent(98.0), ..default() },
+                BackgroundColor(pal.panel_bg), BorderColor::from(pal.primary)))
+                .with_children(|card| {
+                    card.spawn((Node { width: Val::Px(256.0), height: Val::Px(256.0), flex_shrink: 0.0, ..default() }, ImageNode::new(texture)));
+                    card.spawn(Node { width: Val::Px(236.0), flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(6.0), justify_content: JustifyContent::Center, ..default() })
+                        .with_children(|info| {
+                            info.spawn((Text::new(header), fixed_font(font.clone()), TextColor(pal.focus_accent), MapOverlayHeaderText));
+                            info.spawn((Text::new("[+] 현재 위치\n밝은선: 건물벽 · 강조점: 출입구"), fixed_font(font.clone()), TextColor(pal.primary_mid)));
+                            for (label, action) in [(if mode == MapOverlayMode::FullMap { "현재 위치 확대" } else { "전체 지도" }, ButtonAction::MapToggleMode), ("닫기", ButtonAction::MapClose)] {
+                                info.spawn(Node { width: Val::Percent(100.0), ..default() })
+                                    .with_children(|row| spawn_button(row, label, action, font, pal));
+                            }
+                        });
                 });
         });
 }
