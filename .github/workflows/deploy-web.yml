@@ -39,11 +39,13 @@ jobs:
 
       - name: Install Trunk
         run: |
-          # 릴리즈 페이지에서 최신 x86_64 리눅스 바이너리를 직접 받아 설치합니다.
-          TRUNK_VERSION=$(curl -s https://api.github.com/repos/trunk-rs/trunk/releases/latest | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-          wget -qO- "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar -xzf-
-          chmod +x trunk
-          sudo mv trunk /usr/local/bin/
+          # 이전 성공 배포에서 검증한 버전으로 재현 가능한 웹 빌드를 유지합니다.
+          TRUNK_VERSION=v0.22.3
+          curl --fail --location --retry 3 --retry-all-errors --output /tmp/trunk.tar.gz \
+            "https://github.com/trunk-rs/trunk/releases/download/${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz"
+          tar -xzf /tmp/trunk.tar.gz
+          sudo install -m 0755 trunk /usr/local/bin/trunk
+          trunk --version
 
       - name: Build with Trunk
         run: |
