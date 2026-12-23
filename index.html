@@ -7,7 +7,7 @@
     <style>
         @font-face { font-family: DungGeunMo; src: url('assets/fonts/DungGeunMo.ttf') format('truetype'); }
         html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #030a0d; }
-        body { position: fixed; inset: 0; font: 16px DungGeunMo, monospace; color: #3af2ba; overscroll-behavior: none; }
+        body { position: fixed; inset: 0; width: 100dvw; height: 100dvh; font: 16px DungGeunMo, monospace; color: #3af2ba; overscroll-behavior: none; }
         #game { position: absolute; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overflow: hidden; }
         #game-canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; outline: none; }
         #loading, #rotate { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 16px; pointer-events: none; }
@@ -17,14 +17,14 @@
     <!-- Trunk가 이 부분을 Rust 바이너리 파일로 교체합니다. -->
     
 <script type="module">
-import init, * as bindings from '/MuArae2026/avej-game-be7aa37f55707b02.js';
+import init, * as bindings from '/MuArae2026/avej-game-9653a43c615249b2.js';
 
 window.wasmBindings = bindings;
 
 let wasm;
 try {
 
-    wasm = await init({ module_or_path: '/MuArae2026/avej-game-790694e4900d3fcf_bg.wasm' });
+    wasm = await init({ module_or_path: '/MuArae2026/avej-game-201ae3c8de93ac24_bg.wasm' });
 } catch (error) {
     dispatchEvent(new CustomEvent("TrunkApplicationStartupFailed", {detail: {error}}));
     throw error;
@@ -36,7 +36,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
 </script>
     <!-- Trunk 설정: assets 폴더를 웹 빌드 경로에 포함시킵니다 -->
     
-<link rel="modulepreload" href="/MuArae2026/avej-game-be7aa37f55707b02.js" crossorigin="anonymous" integrity="sha384-rzDgDsYMc/VzrT5tBFiB+N7Rr8yM8vkXt755oK+lSl+xbd1Oey7iMm0qKvmsTZbR"><link rel="preload" href="/MuArae2026/avej-game-790694e4900d3fcf_bg.wasm" crossorigin="anonymous" integrity="sha384-Cyfsr7SAS/6KYLYrh06/mMWM4sVspVVJiurQyS6V+CVsb662yVJATR1sGH1xLOav" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="/MuArae2026/avej-game-9653a43c615249b2.js" crossorigin="anonymous" integrity="sha384-42aWp+GIX6zwNxbnAyMtR6jPPCwuVIf+IU2UmU6tcE+6mk4Hz9EyyyxkxSXjtuor"><link rel="preload" href="/MuArae2026/avej-game-201ae3c8de93ac24_bg.wasm" crossorigin="anonymous" integrity="sha384-o2zBz9877Fh8F0Q8mZk02SXDpJ7HhHT1uwGKWLNH1PcDcFKchfvRR+6c/JjA2itC" as="fetch" type="application/wasm"></head>
 <body>
     <main id="game"><canvas id="game-canvas" aria-label="MuArae 게임 화면"></canvas></main>
     <div id="loading">게임을 불러오고 있습니다...</div>
