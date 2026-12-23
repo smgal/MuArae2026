@@ -24,7 +24,7 @@ window.wasmBindings = bindings;
 let wasm;
 try {
 
-    wasm = await init({ module_or_path: '/MuArae2026/avej-game-201ae3c8de93ac24_bg.wasm' });
+    wasm = await init({ module_or_path: '/MuArae2026/avej-game-5a9658bd529c4f66_bg.wasm' });
 } catch (error) {
     dispatchEvent(new CustomEvent("TrunkApplicationStartupFailed", {detail: {error}}));
     throw error;
@@ -36,7 +36,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
 </script>
     <!-- Trunk 설정: assets 폴더를 웹 빌드 경로에 포함시킵니다 -->
     
-<link rel="modulepreload" href="/MuArae2026/avej-game-9653a43c615249b2.js" crossorigin="anonymous" integrity="sha384-42aWp+GIX6zwNxbnAyMtR6jPPCwuVIf+IU2UmU6tcE+6mk4Hz9EyyyxkxSXjtuor"><link rel="preload" href="/MuArae2026/avej-game-201ae3c8de93ac24_bg.wasm" crossorigin="anonymous" integrity="sha384-o2zBz9877Fh8F0Q8mZk02SXDpJ7HhHT1uwGKWLNH1PcDcFKchfvRR+6c/JjA2itC" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="/MuArae2026/avej-game-9653a43c615249b2.js" crossorigin="anonymous" integrity="sha384-42aWp+GIX6zwNxbnAyMtR6jPPCwuVIf+IU2UmU6tcE+6mk4Hz9EyyyxkxSXjtuor"><link rel="preload" href="/MuArae2026/avej-game-5a9658bd529c4f66_bg.wasm" crossorigin="anonymous" integrity="sha384-baCEOtpoMHejlCo96XD3ZxVsrwCczePabJseRPuvLlLIXiBptKpJy4AS1fg3yja+" as="fetch" type="application/wasm"></head>
 <body>
     <main id="game"><canvas id="game-canvas" aria-label="MuArae 게임 화면"></canvas></main>
     <div id="loading">게임을 불러오고 있습니다...</div>
